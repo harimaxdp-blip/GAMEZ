@@ -1,4 +1,4 @@
-import { doc, collection, setDoc, deleteDoc, runTransaction, onSnapshot, query, where, getDocs, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, setDoc, updateDoc, deleteDoc, runTransaction, onSnapshot, query, where, getDocs, serverTimestamp } from 'firebase/firestore';
 import { db } from './firebase';
 import { GAMES } from './games';
 
@@ -43,14 +43,14 @@ export const leaveRoom = async (user, id) => {
   await Promise.all(sent.docs.filter((d) => d.data().roomId === id).map((d) => deleteDoc(d.ref)));
 };
 export const startMatch = (id) => change(id, (r) => ({ status: 'playing', chat: [], state: GAMES[r.gameId].init(r.members.length, r.teeth) }));
-export const playMove = (user, id, i) => change(id, (r) => {
-  const seat = r.members.findIndex((m) => m.uid === user.uid);
-  if (r.status !== 'playing' || seat !== r.state.turn) return;
-  const state = GAMES[r.gameId].move(r.state, i);
-  if (!state) return;
-  // match over: chat is wiped
-  return state.winner === null ? { state } : { state, status: 'over', chat: [] };
-});
+// no transaction here: only the turn player writes, and updateDoc shows on screen instantly
+export const playMove = (user, room, i) => {
+  const seat = room.members.findIndex((m) => m.uid === user.uid);
+  if (room.status !== 'playing' || seat !== room.state.turn) return Promise.resolve();
+  const state = GAMES[room.gameId].move(room.state, i);
+  if (!state) return Promise.resolve();
+  return updateDoc(roomRef(room.id), state.winner === null ? { state } : { state, status: 'over', chat: [] });
+};
 export const sendChat = (user, id, text) => change(id, (r) => ({ chat: [...r.chat, { name: user.name, text }].slice(-20) }));
 export const watchRoom = (id, cb) => onSnapshot(roomRef(id), (s) => cb(s.exists() ? { id, ...s.data() } : null), fail);
 

@@ -27,7 +27,7 @@ export default function Match({ user, room, local, onInvite, onLeave }) {
   const [text, setText] = useState('');
   const game = GAMES[room.gameId], s = room.state, isHost = local || room.host === user.uid;
   const need = room.size || game.max, mine = local || room.members[s?.turn]?.uid === user.uid;
-  const move = (i) => { if (!mine) return; audio.unlock(); if (local) local.move(i); else party.playMove(user, room.id, i).catch(party.fail); };
+  const move = (i) => { if (!mine) return; audio.unlock(); if (local) local.move(i); else party.playMove(user, room, i).catch(party.fail); };
   const chat = (e) => { e.preventDefault(); if (text.trim()) party.sendChat(user, room.id, text.trim()).catch(party.fail); setText(''); };
   const start = <button className="cta" disabled={!isHost || room.members.length < need} onClick={() => (local ? local.start() : party.startMatch(room.id).catch(party.fail))}>
     {!isHost ? 'Waiting for host' : room.members.length < need ? `Waiting ${room.members.length}/${need}` : room.status === 'over' ? 'Play again' : 'Start match'}</button>;
@@ -51,7 +51,7 @@ export default function Match({ user, room, local, onInvite, onLeave }) {
         {room.status === 'lobby' && <><p>Party code <strong>{room.id}</strong></p>{start}</>}
         {room.status === 'over' && <><h1>{s.winner < 0 ? 'Draw' : `${room.members[s.winner]?.name} wins!`}</h1>{start}</>}
         {room.status === 'playing' && <>
-          <p>{!local && mine ? 'Your turn' : `${room.members[s.turn]?.name}'s turn`}</p>
+          <p className="who">{!local && mine ? 'Your turn — tap now' : `${room.members[s.turn]?.name} is playing`}</p>
           {game.kind === 'croc' && <Croc state={s} onPress={move} />}
           {game.kind === 'grid' && <div className="board" style={{ '--w': game.w }}>{s.board.map((v, i) => <button key={i} onClick={() => move(i)}>{v ? (room.gameId === 'xox' ? 'XO' : ['🔴', '🟡'])[v - 1] : ''}</button>)}</div>}
           {game.kind === 'memory' && <><div className="board" style={{ '--w': 4 }}>{s.cards.map((c, i) => <button key={i} onClick={() => move(i)}>{s.open.includes(i) || s.done.includes(i) ? c : '?'}</button>)}</div><p>{s.scores.map((v, i) => `${room.members[i]?.name}: ${v}`).join('  ')}</p></>}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Menu, Bell } from "lucide-react";
+import { Gamepad2, Home as House, Users, Swords, CircleUser, LogOut } from "lucide-react";
 import Login from "./pages/Login.jsx";
 import Home from "./pages/Home.jsx";
 import Match from "./pages/Match.jsx";
@@ -22,7 +22,6 @@ export default function App() {
   const [social, setSocial] = useState(false);
   const [mode, setMode] = useState(null);
   const [local, setLocal] = useState(null);
-  const [menu, setMenu] = useState(false);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const playing = room?.status === "playing";
@@ -65,8 +64,8 @@ export default function App() {
     if (roomId) party.leaveRoom(user, roomId).catch(party.fail);
     setRoomId(null); setRoom(null); setPage("home");
   };
-  const go = (p) => { setMenu(false); setSocial(false); setLocal(null); setPage(p); };
-  const open = (id) => { audio.unlock(); setMenu(false); setLocal(null); if (GAMES[id]) { setMode({ id, size: 2, teeth: 16, code: "" }); setPage("mode"); } else setPage(id); };
+  const go = (p) => { setSocial(false); setLocal(null); setPage(p); };
+  const open = (id) => { audio.unlock(); setLocal(null); if (GAMES[id]) { setMode({ id, size: 2, teeth: 16, code: "" }); setPage("mode"); } else setPage(id); };
   const host = async () => {
     setBusy("Creating your party"); try { if (roomId) await party.leaveRoom(user, roomId); setRoomId(await party.createRoom(user, mode.id, mode.size, mode.teeth)); setPage("match"); } catch (e) { party.fail(e); } finally { setBusy(""); }
   };
@@ -104,7 +103,7 @@ export default function App() {
     party.dropInvite(inv.id);
     setBusy("");
   };
-  const openSocial = (tab) => { setMenu(false); window.Notification?.requestPermission?.(); setSocial(typeof tab === "string" ? tab : "friends"); };
+  const openSocial = (tab) => { window.Notification?.requestPermission?.(); setSocial(typeof tab === "string" ? tab : "friends"); };
 
   if (user === undefined) return <div className="page center"><h2>Loading</h2></div>;
   if (!user) return <Login onLogin={() => login().catch(party.fail)} onLoginSuccess={() => {}} />;
@@ -115,18 +114,15 @@ export default function App() {
   return (
     <>
       <div className="shell">
-      <div className="nav">
-        <button className="burger" onClick={() => setMenu(!menu)} aria-label="Menu" aria-expanded={menu}><Menu /></button>
-        <button className="brand" onClick={() => go("home")}>Party Games</button>
-        <div className={menu ? "links open" : "links"}>
-          <button onClick={() => go("home")}>Home</button>
-          <button onClick={() => openSocial("friends")}>Friends</button>
-          {room && <button onClick={() => go("match")}>My lobby</button>}
-          <button onClick={() => go("profile")}>Profile</button>
-          <button onClick={() => { party.setPresence(user.uid, { online: false }); setMenu(false); setRoomId(null); logout(); }}>Log out</button>
+      <nav className="nav">
+        <button className="brand" onClick={() => go("home")}><Gamepad2 /> Party Games</button>
+        <div className="tabs">
+          {[["Home", House, () => go("home"), !social && page === "home"], ["Friends", Users, () => openSocial("friends"), !!social], room && ["Lobby", Swords, () => go("match"), !social && page === "match"], ["Profile", CircleUser, () => go("profile"), !social && page === "profile"]].filter(Boolean).map(([label, Icon, run, on]) => (
+            <button key={label} className={on ? "on" : ""} onClick={run}><Icon size={22} /><span>{label}</span>{label === "Friends" && invites.length > 0 && <i>{invites.length}</i>}</button>
+          ))}
         </div>
-        <button className="bell" onClick={() => openSocial("friends")} aria-label="Invites"><Bell />{invites.length > 0 && <i>{invites.length}</i>}</button>
-      </div>
+        <button className="out" aria-label="Log out" onClick={() => { party.setPresence(user.uid, { online: false }); setRoomId(null); logout(); }}><LogOut size={20} /></button>
+      </nav>
       <div className="view">
         {page === "match" && room ? <Match user={user} room={room} onInvite={openSocial} onLeave={leave} />
           : page === "local" && local ? <Match user={user} room={local} local={localActions} onLeave={() => go("home")} />
