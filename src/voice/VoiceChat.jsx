@@ -28,13 +28,60 @@ export default function VoiceChat({ roomId, user, compact = false }) {
   const joined = state.status === 'joined';
   const joining = state.status === 'joining';
 
-  const join = () => { audio.unlock(); audio.join(); void s?.join(); };
-  const leave = () => { audio.leave(); void s?.leave(); };
-  const toggleMute = () => { audio.uiClick(); s?.toggleMuted(); };
+  const join = () => { audio.unlock(); audio.playClick(); void s?.join(); };
+  const leave = () => { audio.playClick(); void s?.leave(); };
+  const toggleMute = () => { audio.playClick(); s?.toggleMuted(); };
+
+  if (compact) {
+    return (
+      <section
+        className="voice-panel voice-dock"
+        aria-label="Voice chat"
+        title={state.error?.message || 'Party voice chat'}
+      >
+        <span className={`voice-dock-status${joined ? ' joined' : ''}${state.status === 'error' ? ' error' : ''}`} aria-live="polite">
+          {joining ? '…' : joined ? `${state.peers.length}` : state.status === 'error' ? '!' : '🎙'}
+        </span>
+        {!joined ? (
+          <button type="button" className="voice-dock-button" disabled={joining} aria-label={state.status === 'error' ? 'Retry voice chat' : 'Join voice chat'} onClick={join}>
+            {joining ? '…' : state.status === 'error' ? '↻' : 'Join'}
+          </button>
+        ) : (
+          <>
+            <div className="voice-dock-peers" aria-label={`${state.peers.length} players in voice`}>
+              {state.peers.slice(0, 3).map((p) => (
+                <span
+                  key={p.uid}
+                  className={`voice-dock-peer${p.speaking ? ' speaking' : ''}`}
+                  title={`${p.name}${p.muted ? ' (muted)' : p.speaking ? ' (speaking)' : ''}`}
+                >
+                  {p.photo
+                    ? <img src={p.photo} alt="" referrerPolicy="no-referrer" />
+                    : (p.name || 'P')[0].toUpperCase()}
+                </span>
+              ))}
+              {state.peers.length > 3 && <small>+{state.peers.length - 3}</small>}
+            </div>
+            <button
+              type="button"
+              className={`voice-dock-button${state.muted ? ' muted' : ''}`}
+              aria-label={state.muted ? 'Unmute microphone' : 'Mute microphone'}
+              aria-pressed={state.muted}
+              onClick={toggleMute}
+            >
+              {state.muted ? '🔇' : '🎤'}
+            </button>
+            <button type="button" className="voice-dock-leave" aria-label="Leave voice chat" onClick={leave}>×</button>
+          </>
+        )}
+        {state.error && <span className="voice-dock-error" role="alert">{state.error.message}</span>}
+      </section>
+    );
+  }
 
   return (
     <section
-      className={`voice-panel arena-panel${compact ? ' voice-dock' : ''}`}
+      className="voice-panel arena-panel"
       aria-label="Voice chat"
     >
       <div className="voice-head">

@@ -21,5 +21,21 @@ service cloud.firestore {
         allow write: if signed() && request.auth.uid == uid;
       }
     }
+    match /voiceRooms/{roomId} {
+      match /peers/{uid} {
+        allow read: if signed();
+        allow create, update, delete: if signed() && request.auth.uid == uid;
+      }
+      match /signals/{signalId} {
+        allow create: if signed()
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.to is string
+          && request.resource.data.to != request.auth.uid
+          && request.resource.data.type in ['offer', 'answer', 'ice'];
+        allow read, delete: if signed()
+          && request.auth.uid in [resource.data.from, resource.data.to];
+        allow update: if false;
+      }
+    }
   }
 }
