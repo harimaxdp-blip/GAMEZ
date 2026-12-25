@@ -1,0 +1,83 @@
+.invite-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: grid;
+  place-items: center;
+  z-index: 999;
+  padding: 1rem;
+}
+
+.invite-modal {
+  width: 100%;
+  max-width: 440px;
+  background: #fff;
+  border-radius: 14px;
+  padding: 1.1rem;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.2);
+}
+
+.invite-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.invite-head button {
+  border: none;
+  background: #f1f3f5;
+  border-radius: 8px;
+  padding: 0.35rem 0.6rem;
+  cursor: pointer;
+}
+
+.invite-room {
+  font-size: 0.85rem;
+  color: #495057;
+  margin: 0.5rem 0 0.9rem;
+}
+
+.invite-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.invite-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #e9ecef;
+  border-radius: 10px;
+}
+
+.invite-row small {
+  display: block;
+  color: #868e96;
+  font-size: 0.8rem;
+}
+
+.invite-row button {
+  border: none;
+  background: #4c6ef5;
+  color: #fff;
+  padding: 0.45rem 0.8rem;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.invite-row button:disabled {
+  background: #adb5bd;
+  cursor: default;
+}
+
+.invite-empty {
+  color: #868e96;
+  text-align: center;
+  padding: 1rem 0;
+}
