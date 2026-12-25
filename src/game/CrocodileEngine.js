@@ -1,9 +1,5 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { teethArc } from './teethArc.js';
 import { loadCroc } from './loadCroc.js';
 
@@ -56,6 +52,20 @@ function slab(w, len, depth, bevel = 0.12) {
   }).rotateX(Math.PI / 2);
 }
 
+// Sharp pointed fang: lathe profile that bulges at the base and tapers
+// to a genuine point (the old capsule teeth read as blunt/rounded).
+// Centred on origin, tip at +height/2, base at -height/2.
+function fangGeometry(radius, height) {
+  const profile = [
+    [0.02, 0], [0.8, 0.02], [1, 0.1], [0.93, 0.3], [0.74, 0.52],
+    [0.5, 0.72], [0.27, 0.87], [0.1, 0.96], [0, 1],
+  ];
+  const pts = profile.map(
+    ([r, y]) => new THREE.Vector2(Math.max(r * radius, 0.0001), y * height)
+  );
+  return new THREE.LatheGeometry(pts, 18).translate(0, -height / 2, 0);
+}
+
 function arc(n, r = 1.07, z0 = 0.72, zc = 1.56) {
   const side = zc - z0;
   const total = side * 2 + Math.PI * r;
@@ -69,10 +79,11 @@ function arc(n, r = 1.07, z0 = 0.72, zc = 1.56) {
 }
 
 export class CrocodileEngine {
-  constructor(el, { onPress, onHover, count = 16 }) {
+  constructor(el, { onPress, onPressStart, onHover, count = 16 }) {
     Object.assign(this, {
       el,
       onPress: onPress || (() => {}),
+      onPressStart: onPressStart || (() => {}),
       onHover: onHover || (() => {}),
       angle: OPEN,
       jawOpen: 0,
@@ -86,22 +97,35 @@ export class CrocodileEngine {
       dead: false,
       dist: 1,
       tip: null,
+      openAngle: OPEN,
+      suspenseAt: 0, // last tooth-press time -> horror tremble
+      suspenseTooth: -1,
+      yaw: 0.34, yawTarget: 0.34, drag: null, pending: -1,
+      proxies: [],
+      frameMs: 16,
+      qualityDropped: false,
     });
+    // Adaptive quality: phones / weak GPUs skip bloom + big shadows so
+    // the press reaction never lags. Strong devices get the full look.
+    const weak =
+      (navigator.hardwareConcurrency || 8) <= 4 ||
+      /Android|iPhone|iPad/i.test(navigator.userAgent) ||
+      (navigator.deviceMemory && navigator.deviceMemory <= 4);
+    this.quality = weak ? 'low' : 'high';
 
-    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }));
-    r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-    r.shadowMap.enabled = true;
+    const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' }));
+    r.setPixelRatio(Math.min(devicePixelRatio || 1, this.quality === 'high' ? 2 : 1.5));
+    r.shadowMap.enabled = this.quality === 'high';
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.08;
+    r.toneMappingExposure = 1.18;
+    r.setClearColor(0x000000, 0); // transparent: forest plate shows through
     el.appendChild(r.domElement);
     r.domElement.style.touchAction = 'none';
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x130e18, 0.02);
+    this.scene.fog = null; // background is a painted plate, no fog wash
 
-    const bg = canvasTex(512, (g, s) => radial(g, s, '#3b2438', '#090910'));
-    bg.colorSpace = THREE.SRGBColorSpace;
 
     const pm = new THREE.PMREMGenerator(r);
     const room = new RoomEnvironment();
@@ -109,9 +133,9 @@ export class CrocodileEngine {
     pm.dispose();
     room.dispose();
 
-    this.scene.background = bg;
+    this.scene.background = null;
     this.scene.environment = this.env.texture;
-    this.scene.environmentIntensity = 0.55;
+    this.scene.environmentIntensity = 0.35;
 
     const scales = canvasTex(256, (g, s) => {
       g.fillStyle = '#181818';
@@ -136,7 +160,7 @@ export class CrocodileEngine {
     scales.repeat.set(4, 4);
 
     this.scales = scales;
-    this.textures = [bg, scales, this.env];
+    this.textures = [scales, this.env];
 
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(0.16, 0.22, 32).rotateX(-Math.PI / 2),
@@ -160,12 +184,6 @@ export class CrocodileEngine {
     this.sparkInit();
     this.setTeeth(count);
 
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-    this.composer = new EffectComposer(r, target);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.45, 0.88);
-    this.passes = [new RenderPass(this.scene, this.camera), this.bloom, new OutputPass()];
-    this.passes.forEach((p) => this.composer.addPass(p));
-
     loadCroc(this);
 
     this.ray = new THREE.Raycaster();
@@ -175,27 +193,40 @@ export class CrocodileEngine {
       const b = r.domElement.getBoundingClientRect();
       this.pointer.x = (e.clientX - b.left) / Math.max(1, b.width) - 0.5;
       this.pointer.y = (e.clientY - b.top) / Math.max(1, b.height) - 0.5;
+      const d = this.drag;
+      if (d && d.id === e.pointerId) {
+        const dx = e.clientX - d.x;
+        if (Math.abs(dx) > 9 || Math.abs(e.clientY - d.y) > 14) d.moved = true;
+        if (d.moved) { this.pending = -1; this.setHover(-1); this.yawTarget = Math.max(-0.75, Math.min(1.25, d.yaw + dx * 0.006)); }
+        return;
+      }
       if (e.pointerType === 'mouse') this.setHover(this.pick(e));
     };
-
+    // Instant feedback on pointerDOWN (tooth sinks, jaw fake-out starts,
+    // sound via onPress preview is deferred): commit on pointerUP only if
+    // it was a tap, so drag-to-rotate never presses a tooth by accident.
     this.down = (e) => {
-      this.start = { x: e.clientX, y: e.clientY, id: e.pointerId };
-      this.setHover(this.pick(e));
-    };
-
-    this.up = (e) => {
-      const a = this.start;
-      this.start = null;
-      if (!a || a.id !== e.pointerId) return;
-      if (Math.hypot(e.clientX - a.x, e.clientY - a.y) > 16) return;
+      r.domElement.setPointerCapture?.(e.pointerId);
+      this.drag = { x: e.clientX, y: e.clientY, id: e.pointerId, yaw: this.yawTarget, moved: false, t: performance.now() };
       const i = this.pick(e);
-      if (i >= 0) this.onPress(i);
+      this.pending = i;
+      this.setHover(i);
+      if (i >= 0) {
+        this.suspense(i);
+        this.onPressStart(i);
+      }
     };
-
-    this.leave = (e) => {
-      if (e.pointerType === 'mouse') this.setHover(-1);
+    this.up = (e) => {
+      const d = this.drag;
+      if (!d || d.id !== e.pointerId) return;
+      this.drag = null;
+      if (!d.moved && this.pending >= 0 && performance.now() - d.t < 600) {
+        const i = this.pick(e);
+        if (i === this.pending) this.onPress(i);
+      }
+      this.pending = -1;
     };
-
+    this.leave = (e) => { if (e.pointerType === 'mouse' && !this.drag) this.setHover(-1); };
     this.key = (e) => {
       if (this.locked || e.repeat || e.target?.closest?.('input,select,button,textarea')) return;
       const dir = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
@@ -210,6 +241,8 @@ export class CrocodileEngine {
         }
       } else if ((e.key === 'Enter' || e.key === ' ') && this.hover >= 0) {
         e.preventDefault();
+        this.suspense(this.hover);
+        this.onPressStart(this.hover);
         this.onPress(this.hover);
       }
     };
@@ -234,19 +267,19 @@ export class CrocodileEngine {
 
   lights() {
     const s = this.scene;
-    s.add(new THREE.HemisphereLight(0xe6eeff, 0x26101b, 1.15));
+    s.add(new THREE.HemisphereLight(0xcfe6d8, 0x1a2a16, 1.05));
 
-    const key = new THREE.DirectionalLight(0xfff7f0, 2.4);
+    const key = new THREE.DirectionalLight(0xfff1d6, 2.4); // moonlight
     key.position.set(4, 10, 7);
-    key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.castShadow = this.quality === 'high';
+    key.shadow.mapSize.set(this.quality === 'high' ? 2048 : 1024, this.quality === 'high' ? 2048 : 1024);
     key.shadow.bias = -0.0005;
     Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 25 });
 
-    const rim = new THREE.PointLight(0xff2d4b, 48, 16);
+    const rim = new THREE.PointLight(0xffb45a, 18, 16);
     rim.position.set(-3.5, 3.2, -3.5);
 
-    const fill = new THREE.PointLight(0x35d6ff, 26, 16);
+    const fill = new THREE.PointLight(0x7fd4c0, 12, 16);
     fill.position.set(5.2, 2.5, 2.2);
 
     this.throatLight = new THREE.PointLight(0xff1e38, 0, 6);
@@ -258,27 +291,45 @@ export class CrocodileEngine {
   stage() {
     const g = (this.base = new THREE.Group());
     g.rotation.y = 0.34;
+    g.position.y = -0.32;
     this.scene.add(g);
 
-    const metal = mat(0x1f222d, { metalness: 0.85, roughness: 0.32 });
-    add(g, slab(2.85, 5.6, 0.58, 0.18).translate(0, 0, -2.5), metal, 0, 0.08);
+    // Muddy bank the croc rests on
+    const bank = add(
+      g,
+      slab(2.15, 4.7, 0.42, 0.16).translate(0, 0, -2.1),
+      mat(0x4c5844, { roughness: 0.95 }),
+      0, 0.08
+    );
+    bank.castShadow = false;
 
-    const ledMat = (c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 2.6, roughness: 0.2 });
-    const bar = new THREE.BoxGeometry(0.08, 0.1, 3.1);
-    this.leds = [
-      add(g, bar, ledMat(0xff2a44), -3.02, -0.18, -0.45),
-      add(g, bar, ledMat(0x22d3ff), 3.02, -0.18, -0.45),
-    ];
+    // Fireflies (one Points cloud, animated in tick)
+    const nFlies = this.quality === 'high' ? 90 : 40;
+    const pos = new Float32Array(nFlies * 3);
+    for (let i = 0; i < nFlies; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 18;
+      pos[i * 3 + 1] = 0.4 + Math.random() * 3.4;
+      pos[i * 3 + 2] = (Math.random() - 0.7) * 14;
+    }
+    const flyGeo = new THREE.BufferGeometry();
+    flyGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.flies = new THREE.Points(
+      flyGeo,
+      new THREE.PointsMaterial({
+        color: 0xd8ff8a, size: 0.09, transparent: true, opacity: 0.85,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      })
+    );
+    this.scene.add(this.flies);
 
-    const shade = canvasTex(256, (c, s) => radial(c, s, 'rgba(0,0,0,0.72)', 'rgba(0,0,0,0)'));
+
+    const shade = canvasTex(256, (c, sz) => radial(c, sz, 'rgba(0,0,0,0.72)', 'rgba(0,0,0,0)'));
     this.textures.push(shade);
     const shadowPlane = add(
       g,
-      new THREE.PlaneGeometry(5.0, 5.8).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(4.4, 5.0).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ map: shade, transparent: true, depthWrite: false }),
-      0,
-      0.28,
-      0.15
+      0, 0.28, 0.15
     );
     shadowPlane.castShadow = false;
   }
@@ -288,9 +339,9 @@ export class CrocodileEngine {
     this.base.add(g);
 
     const green = new THREE.MeshPhysicalMaterial({
-      color: 0x2b8c38,
-      roughness: 0.28,
-      metalness: 0.04,
+      color: 0x22702c,
+      roughness: 0.3,
+      metalness: 0.02,
       clearcoat: 0.85,
       clearcoatRoughness: 0.18,
       bumpMap: this.scales,
@@ -298,20 +349,20 @@ export class CrocodileEngine {
     });
 
     const gum = new THREE.MeshPhysicalMaterial({
-      color: 0x991128,
+      color: 0x8e1226,
       roughness: 0.16,
       clearcoat: 1.0,
       clearcoatRoughness: 0.08,
     });
 
-    const ivory = mat(0xf7f3e8, { roughness: 0.16 });
+    const ivory = mat(0xe6d9b8, { roughness: 0.38 });
     const ball = new THREE.SphereGeometry(1, 28, 20);
     const cone = new THREE.ConeGeometry(0.16, 0.34, 7);
 
     // Lower jaw & tongue
     add(g, slab(1.46, 3.95, 0.46, 0.16), green, 0, 0.82, -1.12);
     add(g, slab(1.28, 3.55, 0.09, 0.04), gum, 0, 1.03, -0.92);
-    add(g, ball, new THREE.MeshPhysicalMaterial({ color: 0xd83b50, roughness: 0.2, clearcoat: 0.9 }), 0, 1.05, 0.78, 0.58, 0.18, 1.15);
+    add(g, ball, new THREE.MeshPhysicalMaterial({ color: 0xc2243f, roughness: 0.2, clearcoat: 0.9 }), 0, 1.05, 0.78, 0.58, 0.18, 1.15);
     add(g, ball, green, 0, 0.82, -1.35, 1.38, 0.7, 0.95);
 
     for (let i = 0; i < 5; i++) {
@@ -336,9 +387,13 @@ export class CrocodileEngine {
     add(jaw, slab(1.44, 3.15, 0.38, 0.16), green, 0, 0.56);
     add(jaw, slab(1.25, 2.92, 0.07, 0.03), gum, 0, 0.04, 0.05);
 
-    arc(14, 1.07, 0.7, 1.55).forEach(([x, z]) =>
-      add(jaw, new THREE.CapsuleGeometry(0.1, 0.13, 5, 12), ivory, x, -0.11, z)
-    );
+    const upperFang = fangGeometry(0.105, 0.44);
+    arc(14, 1.07, 0.7, 1.55).forEach(([x, z], i) => {
+      const t = add(jaw, upperFang, ivory, x, -0.14, z);
+      t.rotation.x = Math.PI; // tip pointing down
+      t.rotation.z = x * 0.08; // slight outward splay
+      t.scale.y = 0.86 + ((i * 37) % 5) * 0.09; // irregular croc lengths
+    });
 
     // Nostrils & ridges
     for (const x of [-0.42, 0.42]) {
@@ -365,10 +420,10 @@ export class CrocodileEngine {
     // Glowing eyes
     this.eyes = [-1, 1].map((x) => {
       const e = new THREE.Group();
-      e.position.set(x * 1.3, 0.6, 0.7);
+      e.position.set(x * 0.98, 0.82, 0.45);
       jaw.add(e);
       add(e, ball, green, 0, 0, 0, 0.46, 0.46, 0.46);
-      add(e, ball, mat(0xff2233, { emissive: 0xff1128, emissiveIntensity: 2.2 }), 0, 0.05, 0.3, 0.27, 0.27, 0.22);
+      add(e, ball, mat(0xf2a81d, { emissive: 0x8a4d00, emissiveIntensity: 0.45 }), 0, 0.05, 0.3, 0.27, 0.27, 0.22);
       add(e, ball, mat(0x100000), 0, 0.05, 0.52, 0.06, 0.19, 0.04);
       add(e, ball, green, 0, 0.34, 0.24, 0.45, 0.14, 0.33).rotation.z = x * 0.3;
       return e;
@@ -381,10 +436,10 @@ export class CrocodileEngine {
     this.teeth.forEach((t, i) => {
       const down = (t.userData.down = pressed.includes(i));
       const m = t.userData.mat;
-      m.color.set(down ? 0x5c5a66 : 0xffffff);
-      m.roughness = down ? 0.92 : 0.14;
+      m.color.set(down ? 0x6b6250 : 0xe9dcbc);
+      m.roughness = down ? 0.92 : 0.36;
       m.emissive.set(0);
-      t.position.y = t.userData.y - (down ? 0.17 : 0);
+      t.position.y = t.userData.y - (down ? 0.21 : 0);
     });
   }
 
@@ -409,23 +464,18 @@ export class CrocodileEngine {
       g.position.copy(c?.position || slot.position);
       g.quaternion.copy(c?.quaternion || slot.quaternion);
 
-      let visual;
-      if (c) {
-        visual = c.mesh.clone();
-        visual.visible = true;
-        visual.userData.shared = true;
-        visual.position.set(0, 0, 0);
-        visual.quaternion.identity();
-        visual.scale.copy(c.scale);
-        visual.material = c.mesh.material.clone();
-        g.add(visual);
-      } else {
-        visual = add(
-          g,
-          new THREE.CapsuleGeometry(radius, 0.22, 8, 20),
-          new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.14, clearcoat: 1.0 })
-        );
-      }
+      // Sharp ivory fang (no emissive glow). A loaded GLB only supplies
+      // tooth positions — its mesh stays hidden so teeth are never blunt.
+      const visual = add(
+        g,
+        fangGeometry(radius * 1.1, 0.58),
+        new THREE.MeshPhysicalMaterial({
+          color: 0xe9dcbc, roughness: 0.42, clearcoat: 0.15, emissive: 0x000000,
+        })
+      );
+      visual.scale.y = 0.9 + ((i * 29) % 5) * 0.07; // irregular lengths
+      visual.rotation.z = -g.position.x * 0.09; // splay outward
+      visual.rotation.x = Math.max(0, g.position.z - 1.5) * 0.07; // front teeth lean fwd
 
       const proxy = add(
         g,
@@ -441,12 +491,14 @@ export class CrocodileEngine {
       this.base.add(g);
       return g;
     });
+    this.proxies = this.teeth.map((t) => t.userData.proxy);
   }
 
   screen(i) {
     const t = this.teeth[i];
     if (!t) return { x: 0, y: 0 };
-    const v = t.localToWorld(new THREE.Vector3(0, 0.28, 0)).project(this.camera);
+    if (!this._v) this._v = new THREE.Vector3();
+    const v = t.localToWorld(this._v.set(0, 0.28, 0)).project(this.camera);
     return {
       x: ((v.x + 1) / 2) * this.el.clientWidth,
       y: ((1 - v.y) / 2) * this.el.clientHeight,
@@ -464,7 +516,7 @@ export class CrocodileEngine {
       this.camera
     );
 
-    const hit = this.ray.intersectObjects(this.teeth.map((t) => t.userData.proxy))[0];
+    const hit = this.ray.intersectObjects(this.proxies, false)[0];
     if (hit) {
       const idx = hit.object.userData.i;
       return this.teeth[idx]?.userData.down ? -1 : idx;
@@ -492,7 +544,7 @@ export class CrocodileEngine {
     this.renderer.domElement.style.cursor = i < 0 ? 'default' : 'pointer';
     this.ring.visible = i >= 0;
     if (i < 0) return this.onHover(null);
-    this.teeth[i].userData.mat.emissive.set(0x139ab8);
+    // hover feedback is the ring + lift; teeth stay plain ivory, no glow
   }
 
   sparkInit() {
@@ -514,19 +566,33 @@ export class CrocodileEngine {
     this.scene.add(this.sparks);
   }
 
+  // Horror tremble on EVERY press (safe or fault): tooth sinks, jaw
+  // shivers, eyes flare, tiny camera shake. Bite adds the full slam.
+  suspense(i) {
+    this.suspenseAt = performance.now();
+    this.suspenseTooth = i;
+    const t = this.teeth[i];
+    if (t) {
+      t.position.y = t.userData.y - 0.21;
+      t.userData.mat.color.set(0x8f8062); // pressed tooth darkens
+    }
+    if (!this.calm) this.shake = Math.max(this.shake, 0.1);
+  }
+
   bite(i) {
     this.locked = true;
     this.setHover(-1);
     const t = this.teeth[i];
     if (!t) return;
-    t.userData.mat.emissive.set(0xff0022);
+    t.userData.mat.color.set(0x6e4a38); // bitten tooth darkens, no glow
     this.biteAt = performance.now();
     this.impact = t;
     this.clip?.reset().play();
   }
 
   burst(t) {
-    const p = t.getWorldPosition(new THREE.Vector3());
+    if (!this._v) this._v = new THREE.Vector3();
+    const p = t.getWorldPosition(this._v);
     const attr = this.sparks.geometry.attributes.position;
     this.vel.forEach((v, k) => {
       attr.setXYZ(k, p.x, p.y, p.z);
@@ -549,10 +615,9 @@ export class CrocodileEngine {
     const h = this.el.clientHeight || 1;
     const aspect = w / h;
     this.renderer.setSize(w, h);
-    this.composer?.setSize(w, h);
     this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
-    this.dist = Math.max(0.95, 1.18 / Math.min(aspect, 1.45));
+    this.dist = aspect < 0.8 ? 2.05 : aspect < 1.15 ? 1.62 : 1.42; this.aspect = aspect;
   }
 
   tick(now) {
@@ -577,21 +642,44 @@ export class CrocodileEngine {
         this.impact = null;
       }
     } else {
-      this.angle += (OPEN + Math.sin(now / 900) * 0.025 - this.angle) * Math.min(1, dt * 6);
+      // Idle breathing + horror tremble for ~450ms after any press:
+      // jaw shivers like it might snap, then settles. Safe teeth too.
+      const sAge = now - this.suspenseAt;
+      // Fake-out: jaw lunges toward a bite, trembles, stops short, reopens.
+      const dip = sAge < 700 ? Math.sin(Math.min(1, sAge / 700) * Math.PI) * 0.42 : 0;
+      const tremble = !this.calm && sAge < 700 ? Math.sin(now / 24) * 0.03 * (1 - sAge / 700) : 0;
+      const target = OPEN + dip + Math.sin(now / 900) * 0.02 + tremble;
+      this.angle += (target - this.angle) * Math.min(1, dt * (dip ? 22 : 6));
+    }
+    if (this.flies) {
+      this.flies.rotation.y = now / 26000;
+      this.flies.position.y = Math.sin(now / 1400) * 0.22;
+      this.flies.material.opacity = 0.6 + Math.sin(now / 700) * 0.3;
+    }
+    // Adaptive: if frames stay slow, drop pixel ratio once (never mid-bite jank loop)
+    this.frameMs = this.frameMs * 0.95 + dt * 1000 * 0.05;
+    if (!this.qualityDropped && this.frameMs > 26 && now > 4000) {
+      this.qualityDropped = true;
+      this.renderer.setPixelRatio(1);
+      this.resize();
     }
 
     this.mixer?.update(dt);
     if (!this.clip) this.jaw.rotation.x = this.jawRest + this.angle - this.jawOpen;
-    this.eyes.forEach((e) => { e.rotation.x = -this.angle; });
+    this.eyes?.forEach((e) => { e.rotation.x = -this.angle; });
 
-    this.base.rotation.y = 0.34 + Math.sin(now / 1900) * 0.015;
-    this.leds.forEach((l, idx) => {
-      l.material.emissiveIntensity = 2.1 + Math.sin(now / 360 + idx * 3.1) * 0.6;
-    });
+    this.yaw += (this.yawTarget - this.yaw) * Math.min(1, dt * 10);
+    this.base.rotation.y = this.yaw + Math.sin(now / 1900) * 0.012;
+    const bgx = 50 - (this.yaw - 0.34) * 16;
+    if (Math.abs(bgx - (this._bgx ?? 50)) > 0.15) { this._bgx = bgx; this.el.style.backgroundPosition = `${bgx}% 50%`; }
 
     this.teeth.forEach((tooth, i) => {
       const u = tooth.userData;
-      const y = u.y + (u.down ? -0.17 : i === this.hover ? 0.08 : 0);
+      if (i === this.suspenseTooth && !u.down && now - this.suspenseAt > 700) {
+        u.mat.color.set(0xe9dcbc);
+        this.suspenseTooth = -1;
+      }
+      const y = u.y + (u.down ? -0.21 : i === this.hover ? 0.08 : 0);
       tooth.position.y += (y - tooth.position.y) * Math.min(1, dt * 14);
     });
 
@@ -632,13 +720,13 @@ export class CrocodileEngine {
     const m = this.calm ? 0 : 1;
 
     this.camera.position.set(
-      this.pointer.x * 0.55 * m + Math.sin(now / 19) * k * 0.65,
-      5.7 * d - this.pointer.y * 0.28 * m + Math.cos(now / 23) * k * 0.65,
-      10.5 * d
+      Math.sin(now / 19) * k * 0.65,
+      4.9 * d + Math.cos(now / 23) * k * 0.65,
+      9.4 * d
     );
-    this.camera.lookAt(0, 1.55, 0);
+    this.camera.lookAt(0, 1.35, 0);
 
-    this.composer.render();
+    this.renderer.render(this.scene, this.camera);
     this.raf = requestAnimationFrame(this.tick);
   }
 
@@ -650,8 +738,6 @@ export class CrocodileEngine {
     Object.entries(this.events).forEach(([n, f]) => c.removeEventListener(n, f));
     removeEventListener('keydown', this.key);
     this.textures.forEach((x) => x.dispose());
-    this.passes.forEach((x) => x.dispose?.());
-    this.composer.dispose();
     this.scene.traverse((o) => {
       o.geometry?.dispose();
       o.material?.dispose();

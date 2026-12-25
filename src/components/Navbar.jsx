@@ -1,4 +1,18 @@
 import { useState, useRef, useEffect } from "react";
+import {
+  Home,
+  Gamepad2,
+  Radio,
+  Trophy,
+  Users,
+  Search,
+  X,
+  Menu,
+  User,
+  LogOut,
+  Info,
+} from "lucide-react";
+import gamezLogo from "./assets/gamez-logo.png";
 import "./Navbar.css";
 
 export default function Navbar({
@@ -12,6 +26,7 @@ export default function Navbar({
 }) {
   const [profileOpen, setProfileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const menuRef = useRef(null);
 
   const userName = user?.name || "Player";
@@ -19,7 +34,6 @@ export default function Navbar({
   const userPhoto = user?.photo || "";
   const avatarLetter = (userName || userEmail || "P")[0].toUpperCase();
 
-  // Close dropdown & mobile drawer on outside click / Escape
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) {
@@ -30,6 +44,7 @@ export default function Navbar({
       if (e.key === "Escape") {
         setProfileOpen(false);
         setMenuOpen(false);
+        setSearchOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -46,68 +61,88 @@ export default function Navbar({
     onNavigate(target);
   };
 
+  const navItems = [
+    { id: "home", label: "Home", icon: Home },
+    { id: "games", label: "Games", icon: Gamepad2 },
+    { id: "friends", label: "Friends", icon: Users, badge: inviteCount },
+    { id: "rankings", label: "Rankings", icon: Trophy },
+    { id: "live", label: "Live", icon: Radio },
+  ];
+
   return (
     <>
       <header className="navbar">
-        {/* Mobile Hamburger */}
-        <button
-          type="button"
-          className="nav-burger"
-          aria-label="Open menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((prev) => !prev)}
-        >
-          {menuOpen ? "✕" : "☰"}
-        </button>
-
-        {/* Left: Brand / Home */}
+        {/* Left: Brand Logo */}
         <button
           type="button"
           className="nav-brand"
           onClick={() => navigateAndClose("home")}
         >
-          <span className="brand-emoji" aria-hidden="true">🎮</span>
-          <span className="brand-text">Party Games</span>
+          <img src={gamezLogo} alt="GAMEZ" className="brand-logo-img" />
+          <span className="brand-text">GAMEZ</span>
         </button>
 
-        {/* Center: Search */}
-        <div className="nav-search">
-          <span className="search-icon" aria-hidden="true">🔍</span>
-          <input
-            type="text"
-            placeholder="Search games or friends..."
-            value={searchQuery}
-            onChange={(e) => {
-              onSearchChange(e.target.value);
-              if (activePage !== "home") onNavigate("home");
-            }}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="clear-btn"
-              onClick={() => onSearchChange("")}
-              aria-label="Clear search"
-            >
-              ✕
-            </button>
-          )}
-        </div>
+        {/* Center: Desktop Nav Links */}
+        <nav className="nav-links" aria-label="Main navigation">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive =
+              activePage === item.id ||
+              (item.id === "games" && activePage === "home");
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`nav-link ${isActive ? "active" : ""}`}
+                onClick={() =>
+                  navigateAndClose(item.id === "games" ? "home" : item.id)
+                }
+              >
+                <Icon size={16} strokeWidth={2.2} />
+                <span>{item.label}</span>
+                {item.badge > 0 && (
+                  <span className="nav-badge">{item.badge}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
-        {/* Right: Desktop Friends & Profile */}
-        <div className="nav-actions">
+        {/* Right: Search + Profile + Mobile Hamburger */}
+        <div className="nav-right">
+          <div className={`nav-search ${searchOpen ? "open" : ""}`}>
+            <Search size={16} className="search-icon" />
+            <input
+              type="text"
+              placeholder="Search games..."
+              value={searchQuery}
+              onChange={(e) => {
+                onSearchChange(e.target.value);
+                if (activePage !== "home") onNavigate("home");
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="clear-btn"
+                onClick={() => onSearchChange("")}
+                aria-label="Clear search"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
           <button
             type="button"
-            className={`nav-btn ${activePage === "friends" ? "active" : ""}`}
-            onClick={() => navigateAndClose("friends")}
+            className="icon-btn mobile-search-toggle"
+            aria-label="Toggle search"
+            onClick={() => setSearchOpen((prev) => !prev)}
           >
-            <span aria-hidden="true">👥</span>
-            <span>Friends</span>
-            {inviteCount > 0 && (
-              <span className="nav-badge">{inviteCount}</span>
-            )}
+            <Search size={19} />
           </button>
 
+          {/* Profile / Login Button */}
           <div className="nav-profile" ref={menuRef}>
             <button
               type="button"
@@ -138,13 +173,15 @@ export default function Navbar({
                   type="button"
                   onClick={() => navigateAndClose("profile")}
                 >
-                  👤 View Profile
+                  <User size={16} />
+                  <span>View Profile</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => navigateAndClose("friends")}
                 >
-                  👥 Friends List
+                  <Users size={16} />
+                  <span>Friends List</span>
                   {inviteCount > 0 && (
                     <span className="nav-badge inline">{inviteCount}</span>
                   )}
@@ -159,15 +196,27 @@ export default function Navbar({
                     onLogout();
                   }}
                 >
-                  🚪 Log out
+                  <LogOut size={16} />
+                  <span>Log out</span>
                 </button>
               </div>
             )}
           </div>
+
+          {/* Mobile Hamburger */}
+          <button
+            type="button"
+            className="nav-burger"
+            aria-label="Open menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((prev) => !prev)}
+          >
+            {menuOpen ? <X size={22} /> : <Menu size={22} />}
+          </button>
         </div>
       </header>
 
-      {/* Mobile Hamburger Drawer */}
+      {/* Mobile Drawer */}
       {menuOpen && (
         <div
           className="nav-drawer-backdrop"
@@ -199,7 +248,8 @@ export default function Navbar({
               className={activePage === "home" ? "active" : ""}
               onClick={() => navigateAndClose("home")}
             >
-              🏠 Games Home
+              <Home size={18} />
+              <span>Home</span>
             </button>
 
             <button
@@ -207,9 +257,10 @@ export default function Navbar({
               className={activePage === "friends" ? "active" : ""}
               onClick={() => navigateAndClose("friends")}
             >
-              <span>👥 Friends</span>
+              <Users size={18} />
+              <span>Friends</span>
               {inviteCount > 0 && (
-                <span className="nav-badge">{inviteCount}</span>
+                <span className="nav-badge inline">{inviteCount}</span>
               )}
             </button>
 
@@ -218,7 +269,16 @@ export default function Navbar({
               className={activePage === "profile" ? "active" : ""}
               onClick={() => navigateAndClose("profile")}
             >
-              👤 Profile
+              <User size={18} />
+              <span>Profile</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigateAndClose("about")}
+            >
+              <Info size={18} />
+              <span>About</span>
             </button>
 
             <hr />
@@ -231,11 +291,67 @@ export default function Navbar({
                 onLogout();
               }}
             >
-              🚪 Log out
+              <LogOut size={18} />
+              <span>Log out</span>
             </button>
           </nav>
         </div>
       )}
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="mobile-bottom-nav" aria-label="Bottom navigation">
+        <button
+          type="button"
+          className={activePage === "home" ? "active" : ""}
+          onClick={() => navigateAndClose("home")}
+        >
+          <Home size={20} />
+          <span>Home</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            navigateAndClose("home");
+            setTimeout(() => {
+              document
+                .getElementById("popular-games")
+                ?.scrollIntoView({ behavior: "smooth" });
+            }, 50);
+          }}
+        >
+          <Gamepad2 size={20} />
+          <span>Games</span>
+        </button>
+
+        <button
+          type="button"
+          className="bottom-center-logo"
+          aria-label="GAMEZ Home"
+          onClick={() => navigateAndClose("home")}
+        >
+          <img src={gamezLogo} alt="GAMEZ" />
+        </button>
+
+        <button
+          type="button"
+          className={activePage === "friends" ? "active" : ""}
+          onClick={() => navigateAndClose("friends")}
+        >
+          <Users size={20} />
+          <span>Friends</span>
+          {inviteCount > 0 && <span className="dot-badge" />}
+        </button>
+
+        <button
+          type="button"
+          className={activePage === "profile" ? "active" : ""}
+          onClick={() => navigateAndClose("profile")}
+        >
+          <User size={20} />
+          <span>Profile</span>
+        </button>
+      </nav>
     </>
   );
 }

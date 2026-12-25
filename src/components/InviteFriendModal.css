@@ -1,83 +1,16 @@
-.invite-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  display: grid;
-  place-items: center;
-  z-index: 999;
-  padding: 1rem;
-}
-
+/* Dark arena modal shell; panel internals live in styles/theme.css */
+.invite-backdrop { z-index: 320; }
 .invite-modal {
-  width: 100%;
-  max-width: 440px;
-  background: #fff;
-  border-radius: 14px;
-  padding: 1.1rem;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.2);
+  background: linear-gradient(165deg, rgba(22, 34, 84, 0.97), rgba(8, 13, 38, 0.98));
+  border: 1px solid var(--gz-line, rgba(120, 170, 255, 0.28));
+  border-radius: 20px;
+  color: var(--gz-text, #f4f8ff);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 32px rgba(47, 185, 255, 0.18);
 }
-
+.invite-modal .invite-panel { border: 0; background: transparent; box-shadow: none; backdrop-filter: none; padding: 0; }
 .invite-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; margin-bottom: 14px;
 }
-
-.invite-head button {
-  border: none;
-  background: #f1f3f5;
-  border-radius: 8px;
-  padding: 0.35rem 0.6rem;
-  cursor: pointer;
-}
-
-.invite-room {
-  font-size: 0.85rem;
-  color: #495057;
-  margin: 0.5rem 0 0.9rem;
-}
-
-.invite-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  max-height: 300px;
-  overflow-y: auto;
-}
-
-.invite-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.65rem 0.75rem;
-  border: 1px solid #e9ecef;
-  border-radius: 10px;
-}
-
-.invite-row small {
-  display: block;
-  color: #868e96;
-  font-size: 0.8rem;
-}
-
-.invite-row button {
-  border: none;
-  background: #4c6ef5;
-  color: #fff;
-  padding: 0.45rem 0.8rem;
-  border-radius: 8px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.invite-row button:disabled {
-  background: #adb5bd;
-  cursor: default;
-}
-
-.invite-empty {
-  color: #868e96;
-  text-align: center;
-  padding: 1rem 0;
-}
+.invite-head h3 { margin: 0; font-size: 1.12rem; font-weight: 900; }
+.invite-head .arena-btn { min-height: 40px; padding: 7px 13px; }

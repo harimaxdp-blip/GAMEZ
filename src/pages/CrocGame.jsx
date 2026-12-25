@@ -11,52 +11,30 @@ import {
 import { CrocodileScene } from '../game/CrocodileScene.js';
 import { audio } from '../game/audio.js';
 import { createRoomSync } from '../game/roomSync.js';
+import { newGame, pressTooth, aliveCount, TURN_MS } from '../game/crocLogic.js';
 import { db } from '../firebase';
-import { sendGameInvite } from '../invites.js';
+import { sendInvite } from '../party';
+import './CrocGame.css';
+
+// Snap Bite 3D — crocodile teeth multiplayer.
+//  - Local: pass-and-play on one phone/laptop (2-6 players).
+//  - Online: host a room code, friends join from their own devices.
+//    State lives in Firestore `crocRooms/{code}` (separate from the
+//    party.js `rooms` schema so the two systems never clash).
+//  - Press reaction is instant: the 3D tooth sinks + jaw trembles +
+//    suspense sound on pointerdown, before any network round-trip.
+//    Online, only the player whose turn it is can press; everyone else
+//    watches the same bite/safe animation when the state arrives.
 
 const COLORS = ['#3aa0ff', '#3ddc6a', '#ff4d55', '#ffcb2f', '#b45cff', '#ff8a34'];
 const FACES = ['🐸', '🦊', '🐯', '🐼', '🐙', '🦁'];
-const TURN_MS = 15000;
-
-const makeRoomCode = () =>
-  Math.random().toString(36).slice(2, 6).toUpperCase();
-
-const rand = (n) => Math.floor(Math.random() * n);
-
-const nextAlive = (players, i) => {
-  for (let k = 1; k <= players.length; k++) {
-    const j = (i + k) % players.length;
-    if (players[j].lives > 0) return j;
-  }
-  return i;
-};
-
-const pickTraps = (total, n) =>
-  [...Array(total).keys()]
-    .sort(() => Math.random() - 0.5)
-    .slice(0, Math.min(n, total - 1));
-
-const newGame = (names, teeth, lives, bites) => ({
-  players: names.map((name) => ({ name, lives })),
-  teeth,
-  bites,
-  turn: 0,
-  pressed: [],
-  traps: pickTraps(teeth, bites),
-  deadline: Date.now() + TURN_MS,
-  evt: { id: Date.now(), type: 'start' },
-});
+const makeRoomCode = () => Math.random().toString(36).slice(2, 6).toUpperCase();
 
 export default function CrocGame({ user, roomId, onHome }) {
-  const linkRoom = new URLSearchParams(window.location.search)
-    .get('room')
-    ?.toUpperCase();
+  const linkRoom = new URLSearchParams(window.location.search).get('room')?.toUpperCase();
 
-  const [roomCode, setRoomCode] = useState(() =>
-    (roomId || linkRoom || makeRoomCode()).toUpperCase()
-  );
-
-  // Screens: 'modeSelect' | 'localSetup' | 'hostSetup' | 'waiting' | 'game' | 'winner'
+  const [roomCode, setRoomCode] = useState(() => (roomId || linkRoom || makeRoomCode()).toUpperCase());
+  // 'modeSelect' | 'localSetup' | 'hostSetup' | 'waiting' | 'game' | 'winner'
   const [screen, setScreen] = useState(linkRoom ? 'waiting' : 'modeSelect');
   const [playMode, setPlayMode] = useState(linkRoom ? 'online' : null);
 
@@ -70,26 +48,21 @@ export default function CrocGame({ user, roomId, onHome }) {
     return base;
   });
 
-  // Online room lobby members
   const [roomDoc, setRoomDoc] = useState(null);
   const [joinedPlayers, setJoinedPlayers] = useState([]);
-
   const [game, setGame] = useState(null);
-  const [alert, setAlert] = useState(null);
+  const [alert, setAlert] = useState(null); // { player, name, eliminated, winner }
   const [tip, setTip] = useState(null);
-  const [chat, setChat] = useState([{ who: 'Room', text: `${roomCode} ready` }]);
+  const [chat, setChat] = useState([{ who: 'Room', text: 'Snap Bite ready 🐊' }]);
   const [draft, setDraft] = useState('');
   const [sound, setSound] = useState(true);
   const [music, setMusic] = useState(false);
   const [toast, setToast] = useState('');
   const [left, setLeft] = useState(TURN_MS);
-
-  // Invite modal state
   const [inviteOpen, setInviteOpen] = useState(false);
   const [friendQuery, setFriendQuery] = useState('');
   const [friends, setFriends] = useState([]);
   const [invitedIds, setInvitedIds] = useState({});
-  const [sendingId, setSendingId] = useState('');
 
   const host = useRef(null);
   const scene = useRef(null);
@@ -98,14 +71,17 @@ export default function CrocGame({ user, roomId, onHome }) {
   const busy = useRef(false);
   const timers = useRef([]);
   const press = useRef(null);
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  const modeRef = useRef(playMode);
+  modeRef.current = playMode;
 
   const later = (fn, ms) => timers.current.push(setTimeout(fn, ms));
   const log = (who, text) => setChat((c) => [...c.slice(-30), { who, text }]);
   const notify = (t) => {
     setToast(t);
-    later(() => setToast(''), 2200);
+    later(() => setToast(''), 2400);
   };
-
   const clearTimers = () => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
@@ -116,7 +92,6 @@ export default function CrocGame({ user, roomId, onHome }) {
     }
   };
 
-  // External roomId (from accepted invite)
   useEffect(() => {
     if (roomId) {
       setRoomCode(roomId.toUpperCase());
@@ -125,202 +100,160 @@ export default function CrocGame({ user, roomId, onHome }) {
     }
   }, [roomId]);
 
-  // Keep slot 0 synced with logged-in user
-  useEffect(() => {
-    if (!user?.name) return;
-    setNames((prev) => {
-      if (prev[0] === user.name) return prev;
-      const next = [...prev];
-      next[0] = user.name;
-      return next;
-    });
-  }, [user?.name]);
-
-  // Real Firebase friends for invite panel
+  // Friends list for the invite panel (same collections Social.jsx uses)
   useEffect(() => {
     if (!user?.uid) return;
-
     let usersMap = new Map();
     let friendIds = [];
-
-    const rebuild = () => {
-      setFriends(friendIds.map((id) => usersMap.get(id)).filter(Boolean));
-    };
-
+    const rebuild = () => setFriends(friendIds.map((id) => usersMap.get(id)).filter(Boolean));
     const unsubUsers = onSnapshot(collection(db, 'users'), (snap) => {
-      usersMap = new Map(
-        snap.docs.map((d) => [d.id, { id: d.id, ...d.data() }])
-      );
+      usersMap = new Map(snap.docs.map((d) => [d.id, { id: d.id, ...d.data() }]));
       rebuild();
     });
-
-    const unsubFriends = onSnapshot(
-      collection(db, 'users', user.uid, 'friends'),
-      (snap) => {
-        friendIds = snap.docs.map((d) => d.id);
-        rebuild();
-      }
-    );
-
+    const unsubFriends = onSnapshot(collection(db, 'users', user.uid, 'friends'), (snap) => {
+      friendIds = snap.docs.map((d) => d.id);
+      rebuild();
+    });
     return () => {
       unsubUsers();
       unsubFriends();
     };
   }, [user?.uid]);
 
-  // Online room presence + auto-start when target count is reached
+  // Online room presence. Members sorted by join time so every device
+  // agrees on player order (turn ownership depends on it).
   useEffect(() => {
     if (playMode !== 'online' || !user?.uid || !roomCode) return;
-
-    const roomRef = doc(db, 'rooms', roomCode);
-    const memberRef = doc(db, 'rooms', roomCode, 'members', user.uid);
-
+    const roomRef = doc(db, 'crocRooms', roomCode);
+    const memberRef = doc(db, 'crocRooms', roomCode, 'members', user.uid);
     void setDoc(
       memberRef,
-      {
-        uid: user.uid,
-        name: user.name || user.email || 'Player',
-        photo: user.photo || '',
-        joinedAt: serverTimestamp(),
-      },
+      { uid: user.uid, name: user.name || user.email || 'Player', photo: user.photo || '', joinedAt: Date.now() },
       { merge: true }
     );
-
     const unsubRoom = onSnapshot(roomRef, (snap) => {
       if (!snap.exists()) return;
       const data = snap.data();
       setRoomDoc(data);
-      if (typeof data.targetCount === 'number') {
-        setCount(data.targetCount);
-      }
-      if (data.status === 'started' && data.gameState && screen === 'waiting') {
-        apply(data.gameState);
-      }
+      if (typeof data.targetCount === 'number') setCount(data.targetCount);
+      if (data.status === 'started' && data.gameState) apply(data.gameState);
     });
-
-    const unsubMembers = onSnapshot(
-      collection(db, 'rooms', roomCode, 'members'),
-      (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setJoinedPlayers(list);
-      }
-    );
-
+    const unsubMembers = onSnapshot(collection(db, 'crocRooms', roomCode, 'members'), (snap) => {
+      const list = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+      setJoinedPlayers(list);
+    });
     return () => {
       unsubRoom();
       unsubMembers();
       void deleteDoc(memberRef).catch(() => {});
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playMode, user?.uid, user?.name, user?.email, user?.photo, roomCode]);
 
+  // Apply a new authoritative state and play its animation.
+  // Bite sequence: CHOMP animation -> "-1 life" or "ELIMINATED" banner
+  // -> remaining players continue -> winner screen only at the very end.
   function apply(s) {
     if (!s || state.current?.evt?.id === s.evt?.id) return;
     clearTimers();
     state.current = s;
     setGame(s);
     setTip(null);
-    setAlert(null);
-
-    const { type, tooth, player } = s.evt || {};
+    const { type, tooth, player, eliminated, winner } = s.evt || {};
     const sc = scene.current;
     if (!sc) return;
 
     if (type !== 'bite') {
       sc.setTeeth(s.teeth, s.pressed || []);
+      setAlert(null);
       setScreen('game');
       if (type === 'safe') {
         audio.playClick();
-        log(s.players[player]?.name || 'Player', 'Safe!');
+        log(s.players[player]?.name || 'Player', 'Safe! 😮‍💨');
       }
       return;
     }
 
     busy.current = true;
     setScreen('game');
-    sc.bite(tooth);
+    sc.bite(tooth); // full jaw slam, only on the fault tooth
     audio.playChomp();
-
     const p = s.players[player];
-    setAlert({ player, name: p?.name || 'Player' });
-    log('CHOMP', `${p?.name || 'Player'} got bitten`);
-    if (p && !p.lives) audio.playEliminated();
+    setAlert({ player, name: p?.name || 'Player', eliminated, winner });
+    log('CHOMP', eliminated ? `${p?.name} eliminated! 💀` : `${p?.name} got bitten, -1 life`);
+    if (eliminated) later(() => audio.playEliminated(), 500);
 
-    later(() => {
-      busy.current = false;
-      sc.locked = false;
-      setAlert(null);
-      sc.setTeeth(s.teeth, []);
-      const alive = s.players.filter((x) => x.lives > 0);
-      if (alive.length === 1) {
-        setScreen('winner');
-        audio.playWin();
-      } else {
-        const n = { ...state.current, deadline: Date.now() + TURN_MS };
-        state.current = n;
-        setGame(n);
-      }
-    }, 1600);
+    // Hold the bite on screen long enough to read it. Elimination gets
+    // a longer beat; the winner screen comes after, never instead of it.
+    later(
+      () => {
+        busy.current = false;
+        sc.locked = false;
+        sc.biteAt = 0;
+        setAlert(null);
+        sc.setTeeth(s.teeth, []); // fresh teeth, new fault tooth hidden
+        if (winner !== null && winner !== undefined) {
+          setScreen('winner');
+          audio.playWin();
+        } else {
+          const n = { ...state.current, deadline: Date.now() + TURN_MS };
+          state.current = n;
+          setGame(n);
+          log('Room', `Round ${s.round} — ${s.players[s.turn].name}'s turn`);
+        }
+      },
+      eliminated ? 3000 : 2100
+    );
   }
 
-  const commit = async (s) => {
-    apply(s);
+  const commit = (s) => {
+    apply(s); // local first: zero waiting
     sync.current?.send(s);
-    if (playMode === 'online' && roomCode) {
-      await setDoc(
-        doc(db, 'rooms', roomCode),
-        {
-          status: 'started',
-          gameState: s,
-          updatedAt: serverTimestamp(),
-        },
+    if (modeRef.current === 'online' && roomCode) {
+      void setDoc(
+        doc(db, 'crocRooms', roomCode),
+        { status: 'started', gameState: s, updatedAt: serverTimestamp() },
         { merge: true }
-      ).catch(() => {});
+      ).catch(() => notify('Network slow — state saved locally, retrying sync'));
     }
   };
 
+  // Is it MY turn? Local: always (pass-and-play). Online: only the
+  // player whose uid owns the current turn slot.
+  const myTurn = (s) =>
+    modeRef.current !== 'online' || !user?.uid || s.players[s.turn]?.uid === user.uid;
+
   press.current = (i) => {
     const s = state.current;
-    if (
-      !s ||
-      busy.current ||
-      s.pressed.includes(i) ||
-      s.players.filter((p) => p.lives).length < 2
-    ) {
+    if (!s || busy.current || screenRef.current !== 'game') return;
+    if (!myTurn(s)) {
+      notify(`Wait — ${s.players[s.turn].name}'s turn`);
       return;
     }
+    const next = pressTooth(s, i);
+    if (!next) return;
     audio.unlock();
-    const bitten = s.traps.includes(i);
-    const player = s.turn;
-    const players = s.players.map((p, k) =>
-      bitten && k === player ? { ...p, lives: p.lives - 1 } : p
-    );
-    void commit({
-      ...s,
-      players,
-      turn: nextAlive(players, player),
-      deadline: Date.now() + TURN_MS,
-      pressed: bitten ? [] : [...s.pressed, i],
-      traps: bitten ? pickTraps(s.teeth, s.bites) : s.traps,
-      evt: {
-        id: Date.now() + Math.random(),
-        type: bitten ? 'bite' : 'safe',
-        tooth: i,
-        player,
-      },
-    });
+    audio.playSuspense(); // instant horror riser, same frame as the tap
+    commit(next);
   };
 
   const handlers = useRef({});
   handlers.current = { apply, log };
 
   useEffect(() => {
-    scene.current = new CrocodileScene(host.current, {
-      onPress: (i) => press.current(i),
-      onHover: (p) => {
-        setTip(p);
-        if (p) audio.playHover();
-      },
-    });
+    try {
+      scene.current = new CrocodileScene(host.current, {
+        onPress: (i) => press.current(i),
+        onHover: (p) => {
+          setTip(p);
+          if (p) audio.playHover();
+        },
+      });
+    } catch {
+      notify('3D view unavailable — using the game controls');
+    }
     return () => {
       clearTimers();
       scene.current?.dispose();
@@ -335,12 +268,14 @@ export default function CrocGame({ user, roomId, onHome }) {
       mode: 'online',
       room: roomCode,
       getState: () => state.current,
-      onState: (s) => handlers.current.apply({ ...s, pressed: s.pressed || [] }),
+      onState: (s) => handlers.current.apply(s),
       onChat: (m) => handlers.current.log(m.who, m.text),
     });
     return () => sync.current?.close();
   }, [playMode, roomCode]);
 
+  // Turn timer. Only the turn owner's device auto-presses on timeout,
+  // so online games never get double moves from every client at once.
   useEffect(() => {
     if (screen !== 'game') return;
     const t = setInterval(() => {
@@ -348,14 +283,13 @@ export default function CrocGame({ user, roomId, onHome }) {
       if (!s || busy.current) return;
       const ms = s.deadline - Date.now();
       setLeft(Math.max(0, ms));
-      if (ms <= 0) {
-        const free = [...Array(s.teeth).keys()].filter(
-          (i) => !s.pressed.includes(i)
-        );
-        if (free.length) press.current(free[rand(free.length)]);
+      if (ms <= 0 && myTurn(s)) {
+        const free = [...Array(s.teeth).keys()].filter((i) => !s.pressed.includes(i));
+        if (free.length) press.current(free[Math.floor(Math.random() * free.length)]);
       }
     }, 100);
     return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen]);
 
   useEffect(() => () => audio.setMusic(false), []);
@@ -363,106 +297,63 @@ export default function CrocGame({ user, roomId, onHome }) {
   const targetCount = roomDoc?.targetCount || count;
   const isHost = !roomDoc?.hostUid || roomDoc.hostUid === user?.uid;
 
-  const chooseLocalMode = () => {
-    setPlayMode('local');
-    setScreen('localSetup');
-  };
-
-  const chooseOnlineMode = () => {
-    setPlayMode('online');
-    setScreen('hostSetup');
+  const startLocalGame = () => {
+    audio.unlock();
+    const roster = names.slice(0, count).map((n, i) => ({ name: n.trim() || `Player ${i + 1}` }));
+    commit(newGame(roster, { teeth, lives, bites }));
   };
 
   const hostOnlineRoom = async () => {
-    if (!user?.uid) {
-      notify('Sign in to host online room');
-      return;
-    }
-    const code = roomCode || makeRoomCode();
-    setRoomCode(code);
+    if (!user?.uid) return notify('Sign in to host an online room');
     await setDoc(
-      doc(db, 'rooms', code),
-      {
-        roomCode: code,
-        hostUid: user.uid,
-        targetCount: count,
-        teeth,
-        bites,
-        lives,
-        status: 'waiting',
-        createdAt: serverTimestamp(),
-      },
+      doc(db, 'crocRooms', roomCode),
+      { roomCode, hostUid: user.uid, targetCount: count, teeth, bites, lives, status: 'waiting', createdAt: serverTimestamp() },
       { merge: true }
     );
-    log('Room', `Hosted ${code} waiting for ${count} players`);
+    log('Room', `Hosted ${roomCode}, waiting for ${count} players`);
     setScreen('waiting');
     setInviteOpen(true);
-  };
-
-  const startLocalGame = () => {
-    audio.unlock();
-    const roster = names
-      .slice(0, count)
-      .map((n, i) => n.trim() || `Player ${i + 1}`);
-    void commit(newGame(roster, teeth, lives, bites));
   };
 
   const startOnlineGame = () => {
     const needed = roomDoc?.targetCount || count;
     if (joinedPlayers.length < needed) {
-      notify(`Waiting for ${needed - joinedPlayers.length} more player(s)`);
-      return;
+      return notify(`Waiting for ${needed - joinedPlayers.length} more player(s)`);
     }
     audio.unlock();
-    const roster = joinedPlayers
-      .slice(0, needed)
-      .map((p, i) => p.name || `Player ${i + 1}`);
-    void commit(
-      newGame(
-        roster,
-        roomDoc?.teeth || teeth,
-        roomDoc?.lives || lives,
-        roomDoc?.bites || bites
-      )
+    const roster = joinedPlayers.slice(0, needed).map((p) => ({ uid: p.uid || p.id, name: p.name || 'Player' }));
+    commit(
+      newGame(roster, {
+        teeth: roomDoc?.teeth || teeth,
+        lives: roomDoc?.lives || lives,
+        bites: roomDoc?.bites || bites,
+      })
     );
   };
 
   const generateNewCode = () => {
-    const nextCode = makeRoomCode();
-    setRoomCode(nextCode);
+    const next = makeRoomCode();
+    setRoomCode(next);
     setInvitedIds({});
-    log('Room', `New code: ${nextCode}`);
-    notify(`New code: ${nextCode}`);
+    notify(`New code: ${next}`);
   };
-
   const copyLink = () => {
     const url = `${window.location.origin}${window.location.pathname}?room=${roomCode}#croc`;
-    navigator.clipboard
-      ?.writeText(url)
-      .then(() => notify('Invite link copied'), () => notify(`Room: ${roomCode}`));
+    navigator.clipboard?.writeText(url).then(() => notify('Invite link copied'), () => notify(`Room: ${roomCode}`));
   };
-
   const copyCode = () => {
-    navigator.clipboard
-      ?.writeText(roomCode)
-      .then(() => notify(`Code ${roomCode} copied`), () => notify(roomCode));
+    navigator.clipboard?.writeText(roomCode).then(() => notify(`Code ${roomCode} copied`), () => notify(roomCode));
   };
 
   const handleInviteFriend = async (friend) => {
     if (!user?.uid) return;
-    setSendingId(friend.id);
     try {
-      await sendGameInvite({
-        fromUser: user,
-        toFriend: friend,
-        gameId: 'croc',
-        gameName: 'Snap Bite 3D',
-        roomId: roomCode,
-      });
+      // Existing party.js invite system (invites collection + popup).
+      await sendInvite(user, friend.id, roomCode, 'croc');
       setInvitedIds((prev) => ({ ...prev, [friend.id]: true }));
       notify(`Invited ${friend.name || 'Friend'}`);
-    } finally {
-      setSendingId('');
+    } catch {
+      notify('Invite failed — share the room code instead');
     }
   };
 
@@ -474,21 +365,15 @@ export default function CrocGame({ user, roomId, onHome }) {
     setPlayMode(null);
     setRoomDoc(null);
     setScreen('modeSelect');
-    scene.current?.setTeeth(teeth);
+    scene.current?.setTeeth(teeth, []);
     if (playMode === 'online' && roomCode) {
-      await updateDoc(doc(db, 'rooms', roomCode), {
-        status: 'waiting',
-        gameState: null,
-      }).catch(() => {});
+      await updateDoc(doc(db, 'crocRooms', roomCode), { status: 'waiting', gameState: null }).catch(() => {});
     }
   };
 
   const sendChat = (e) => {
     if (e.key !== 'Enter' || !draft.trim()) return;
-    const who =
-      user?.name ||
-      state.current?.players[state.current.turn]?.name ||
-      'Player';
+    const who = user?.name || state.current?.players[state.current.turn]?.name || 'Player';
     const m = { who, text: draft.trim(), id: Date.now() };
     log(m.who, m.text);
     sync.current?.chat(m);
@@ -497,278 +382,162 @@ export default function CrocGame({ user, roomId, onHome }) {
 
   const filteredFriends = friends.filter((f) => {
     const q = friendQuery.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      (f.name || '').toLowerCase().includes(q) ||
-      (f.email || '').toLowerCase().includes(q)
-    );
+    return !q || (f.name || '').toLowerCase().includes(q) || (f.email || '').toLowerCase().includes(q);
   });
 
-  const winner = game?.players.find((p) => p.lives > 0);
+  const winner = game && game.winner !== null ? game.players[game.winner] : null;
   const players =
     game?.players ||
     (playMode === 'online' && joinedPlayers.length
-      ? joinedPlayers.slice(0, targetCount).map((p) => ({
-          name: p.name || 'Player',
-          lives,
-        }))
+      ? joinedPlayers.slice(0, targetCount).map((p) => ({ name: p.name || 'Player', lives }))
       : names.slice(0, count).map((name) => ({ name, lives })));
+  const settings = (showNames) => (
+    <>
+      {showNames && (
+        <div className="croc-names">
+          {names.slice(0, count).map((n, i) => (
+            <input
+              key={i}
+              aria-label={`Player ${i + 1} name`}
+              value={n}
+              maxLength={14}
+              style={{ borderColor: COLORS[i] }}
+              onChange={(e) => setNames(names.map((x, k) => (k === i ? e.target.value : x)))}
+            />
+          ))}
+        </div>
+      )}
+      <label>
+        Teeth: {teeth}
+        <input type="range" min="6" max="24" value={teeth} onChange={(e) => { setTeeth(+e.target.value); scene.current?.setTeeth(+e.target.value, []); }} />
+      </label>
+      <label>
+        Biting teeth: {bites}
+        <input type="range" min="1" max="5" value={bites} onChange={(e) => setBites(+e.target.value)} />
+      </label>
+      <label>
+        Lives (hearts): {lives}
+        <input type="range" min="1" max="5" value={lives} onChange={(e) => setLives(+e.target.value)} />
+      </label>
+    </>
+  );
 
   return (
-    <main className={alert ? 'app bitten' : 'app'}>
-      <div className="stage" ref={host} />
+    <main className={alert ? 'croc-app bitten' : 'croc-app'}>
+      <div className="croc-stage" ref={host} />
 
-      <header>
-        <div className="brand">
-          <button type="button" onClick={onHome} aria-label="Home">
-            🏠
-          </button>
-          <h1>SNAP BITE! 3D</h1>
+      <header className="croc-head">
+        <div className="croc-brand">
+          <button type="button" onClick={onHome} aria-label="Home">🏠</button>
+          <h1>SNAP BITE! 3D 🐊</h1>
         </div>
-
-        <div className="room">
+        <div className="croc-room">
           {playMode === 'online' ? (
             <>
               <span>ROOM: {roomCode}</span>
-              <button type="button" onClick={generateNewCode}>
-                🎲 NEW CODE
-              </button>
-              <button type="button" onClick={() => setInviteOpen(true)}>
-                👥 INVITE FRIENDS
-              </button>
-              <b>
-                {joinedPlayers.length}/{targetCount} JOINED
-              </b>
+              <button type="button" onClick={generateNewCode}>🎲 NEW CODE</button>
+              <button type="button" onClick={() => setInviteOpen(true)}>👥 INVITE</button>
+              <b>{joinedPlayers.length}/{targetCount} JOINED</b>
             </>
           ) : (
             <b>{playMode === 'local' ? 'LOCAL MULTIPLAYER' : 'SELECT MODE'}</b>
           )}
         </div>
-
-        <nav>
-          <button
-            type="button"
-            aria-label="Toggle sound"
-            onClick={() => {
-              audio.setMuted(sound);
-              setSound(!sound);
-            }}
-          >
+        <nav className="croc-nav">
+          <button type="button" aria-label="Toggle sound" onClick={() => { audio.setMuted(sound); setSound(!sound); }}>
             {sound ? '🔊' : '🔇'}
           </button>
-          <button
-            type="button"
-            aria-label="Toggle music"
-            aria-pressed={music}
-            onClick={() => {
-              audio.setMusic(!music);
-              setMusic(!music);
-            }}
-          >
+          <button type="button" aria-label="Toggle swamp ambience" aria-pressed={music} onClick={() => { audio.unlock(); audio.setMusic(!music); setMusic(!music); }}>
             {music ? '🎵' : '♪'}
           </button>
           <button
             type="button"
             aria-label="Fullscreen"
-            onClick={() =>
-              document.fullscreenElement
-                ? document.exitFullscreen()
-                : document.documentElement.requestFullscreen?.()
-            }
+            onClick={() => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())}
           >
             ⛶
           </button>
         </nav>
       </header>
 
-      {screen === 'game' &&
-        game &&
-        (alert ? (
-          <div className="banner hot">
-            CHOMP! <em>{alert.name.toUpperCase()}</em> GOT BITTEN! <em>-1 ♥</em>
+      {screen === 'game' && game && (
+        alert ? (
+          <div className="croc-banner hot">
+            {alert.eliminated
+              ? <>💀 <em>{alert.name.toUpperCase()}</em> ELIMINATED!</>
+              : <>CHOMP! <em>{alert.name.toUpperCase()}</em> GOT BITTEN! <em>-1 ♥</em></>}
           </div>
         ) : (
-          <div className="banner">
-            {game.players[game.turn].name.toUpperCase()}’S TURN! — PRESS A TOOTH
+          <div className="croc-banner">
+            {game.players[game.turn].name.toUpperCase()}’S TURN — PRESS A TOOTH… IF YOU DARE
             <i style={{ width: `${(left / TURN_MS) * 100}%` }} />
           </div>
-        ))}
+        )
+      )}
 
       {alert && (
-        <div className="chomp">
-          CHOMP!<small>-1 LIFE</small>
+        <div className="croc-chomp">
+          {alert.eliminated ? 'ELIMINATED!' : 'CHOMP!'}
+          <small>{alert.name} {alert.eliminated ? 'is out 💀' : '-1 LIFE'}</small>
         </div>
       )}
-      {tip && (
-        <div className="tip" style={{ left: tip.x, top: tip.y }}>
-          CLICK TO PRESS!
-        </div>
+      {tip && screen === 'game' && (
+        <div className="croc-tip" style={{ left: tip.x, top: tip.y }}>🖐️</div>
       )}
-      {toast && <div className="toast">{toast}</div>}
+      {toast && <div className="croc-toast">{toast}</div>}
 
-      {/* Step 1: Online vs Local Multiplayer */}
       {screen === 'modeSelect' && (
-        <section className="modal">
+        <section className="croc-modal">
           <h2>Choose Multiplayer Mode</h2>
-          <p>Select how you want to play Snap Bite 3D.</p>
-          <div className="mode-choices">
-            <button type="button" className="go" onClick={chooseOnlineMode}>
+          <p>One tooth bites. Every press is a scare. Last player standing wins.</p>
+          <div className="croc-mode-choices">
+            <button type="button" className="croc-go" onClick={() => { setPlayMode('online'); setScreen('hostSetup'); }}>
               🌐 Online Multiplayer
-              <small>Host room, invite friends &amp; wait for all players</small>
+              <small>Host a room, invite friends, play from separate phones</small>
             </button>
-            <button type="button" className="go" onClick={chooseLocalMode}>
+            <button type="button" className="croc-go" onClick={() => { setPlayMode('local'); setScreen('localSetup'); }}>
               📱 Local Multiplayer
-              <small>Pick player count &amp; pass-and-play on one device</small>
+              <small>Pass-and-play on this one device</small>
             </button>
           </div>
         </section>
       )}
 
-      {/* Step 2A: Local Multiplayer Player Count Setup */}
       {screen === 'localSetup' && (
-        <section className="modal">
-          <h2>Local Multiplayer — How many players?</h2>
+        <section className="croc-modal">
+          <h2>Local — how many players?</h2>
           <label>
             Players: {count}
-            <input
-              type="range"
-              min="2"
-              max="6"
-              value={count}
-              onChange={(e) => setCount(+e.target.value)}
-            />
+            <input type="range" min="2" max="6" value={count} onChange={(e) => setCount(+e.target.value)} />
           </label>
-          <div className="names">
-            {names.slice(0, count).map((n, i) => (
-              <input
-                key={i}
-                aria-label={`Player ${i + 1} name`}
-                value={n}
-                maxLength={14}
-                style={{ borderColor: COLORS[i] }}
-                onChange={(e) =>
-                  setNames(
-                    names.map((x, k) => (k === i ? e.target.value : x))
-                  )
-                }
-              />
-            ))}
-          </div>
-          <label>
-            Teeth: {teeth}
-            <input
-              type="range"
-              min="6"
-              max="24"
-              value={teeth}
-              onChange={(e) => {
-                setTeeth(+e.target.value);
-                scene.current?.setTeeth(+e.target.value);
-              }}
-            />
-          </label>
-          <label>
-            Biting teeth: {bites}
-            <input
-              type="range"
-              min="1"
-              max="5"
-              value={bites}
-              onChange={(e) => setBites(+e.target.value)}
-            />
-          </label>
-          <label>
-            Hearts: {lives}
-            <input
-              type="range"
-              min="1"
-              max="5"
-              value={lives}
-              onChange={(e) => setLives(+e.target.value)}
-            />
-          </label>
-          <div className="modal-actions">
-            <button type="button" onClick={() => setScreen('modeSelect')}>
-              ← Back
-            </button>
-            <button type="button" className="go" onClick={startLocalGame}>
-              Start Local Game
-            </button>
+          {settings(true)}
+          <div className="croc-actions">
+            <button type="button" onClick={() => setScreen('modeSelect')}>← Back</button>
+            <button type="button" className="croc-go" onClick={startLocalGame}>Start Local Game</button>
           </div>
         </section>
       )}
 
-      {/* Step 2B: Online Host Setup */}
       {screen === 'hostSetup' && (
-        <section className="modal">
+        <section className="croc-modal">
           <h2>Host Online Multiplayer</h2>
           <label>
-            Total Players Needed: {count}
-            <input
-              type="range"
-              min="2"
-              max="6"
-              value={count}
-              onChange={(e) => setCount(+e.target.value)}
-            />
+            Total players needed: {count}
+            <input type="range" min="2" max="6" value={count} onChange={(e) => setCount(+e.target.value)} />
           </label>
-          <label>
-            Teeth: {teeth}
-            <input
-              type="range"
-              min="6"
-              max="24"
-              value={teeth}
-              onChange={(e) => {
-                setTeeth(+e.target.value);
-                scene.current?.setTeeth(+e.target.value);
-              }}
-            />
-          </label>
-          <label>
-            Biting teeth: {bites}
-            <input
-              type="range"
-              min="1"
-              max="5"
-              value={bites}
-              onChange={(e) => setBites(+e.target.value)}
-            />
-          </label>
-          <label>
-            Hearts: {lives}
-            <input
-              type="range"
-              min="1"
-              max="5"
-              value={lives}
-              onChange={(e) => setLives(+e.target.value)}
-            />
-          </label>
-          <div className="modal-actions">
-            <button type="button" onClick={() => setScreen('modeSelect')}>
-              ← Back
-            </button>
-            <button type="button" className="go" onClick={hostOnlineRoom}>
-              Host &amp; Wait for {count} Players
-            </button>
+          {settings(false)}
+          <div className="croc-actions">
+            <button type="button" onClick={() => setScreen('modeSelect')}>← Back</button>
+            <button type="button" className="croc-go" onClick={hostOnlineRoom}>Host &amp; Wait for {count} Players</button>
           </div>
         </section>
       )}
 
-      {/* Step 3B: Online Waiting Room */}
       {screen === 'waiting' && (
-        <section className="modal">
+        <section className="croc-modal">
           <h2>Waiting for Players…</h2>
-          <p>
-            Room <b>{roomCode}</b> •{' '}
-            <b>
-              {joinedPlayers.length} / {targetCount}
-            </b>{' '}
-            joined
-          </p>
-
-          <ul className="waiting-list">
+          <p>Room <b>{roomCode}</b> • <b>{joinedPlayers.length} / {targetCount}</b> joined</p>
+          <ul className="croc-waiting">
             {Array.from({ length: targetCount }, (_, i) => {
               const member = joinedPlayers[i];
               return (
@@ -779,21 +548,11 @@ export default function CrocGame({ user, roomId, onHome }) {
               );
             })}
           </ul>
-
-          <div className="modal-actions">
-            <button type="button" onClick={() => setInviteOpen(true)}>
-              👥 Invite Friends / Code
-            </button>
+          <div className="croc-actions">
+            <button type="button" onClick={() => setInviteOpen(true)}>👥 Invite / Code</button>
             {isHost ? (
-              <button
-                type="button"
-                className="go"
-                disabled={joinedPlayers.length < targetCount}
-                onClick={startOnlineGame}
-              >
-                {joinedPlayers.length < targetCount
-                  ? `Wait (${targetCount - joinedPlayers.length} left)`
-                  : 'Start Game'}
+              <button type="button" className="croc-go" disabled={joinedPlayers.length < targetCount} onClick={startOnlineGame}>
+                {joinedPlayers.length < targetCount ? `Wait (${targetCount - joinedPlayers.length} left)` : 'Start Game'}
               </button>
             ) : (
               <small>Host will start once all {targetCount} players join.</small>
@@ -802,78 +561,40 @@ export default function CrocGame({ user, roomId, onHome }) {
         </section>
       )}
 
-      {/* Fortnite-style Invite Modal */}
       {inviteOpen && (
-        <div
-          className="invite-backdrop"
-          onClick={() => setInviteOpen(false)}
-        >
-          <section
-            className="modal invite-party-modal"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="invite-party-head">
+        <div className="croc-backdrop" onClick={() => setInviteOpen(false)}>
+          <section className="croc-modal croc-invite" onClick={(e) => e.stopPropagation()}>
+            <div className="croc-invite-head">
               <h2>Invite to Party</h2>
-              <button
-                type="button"
-                onClick={() => setInviteOpen(false)}
-                aria-label="Close"
-              >
-                ✕
-              </button>
+              <button type="button" onClick={() => setInviteOpen(false)} aria-label="Close">✕</button>
             </div>
-
-            <div className="party-code-bar">
+            <div className="croc-code-bar">
               <div>
                 <small>Party Code</small>
                 <strong>{roomCode}</strong>
               </div>
-              <div className="party-code-actions">
-                <button type="button" onClick={generateNewCode}>
-                  🎲 Generate
-                </button>
-                <button type="button" onClick={copyCode}>
-                  Copy Code
-                </button>
-                <button type="button" className="go" onClick={copyLink}>
-                  Copy Link
-                </button>
+              <div className="croc-actions">
+                <button type="button" onClick={generateNewCode}>🎲 Generate</button>
+                <button type="button" onClick={copyCode}>Copy Code</button>
+                <button type="button" className="croc-go" onClick={copyLink}>Copy Link</button>
               </div>
             </div>
-
-            <input
-              type="text"
-              className="party-search"
-              placeholder="Search friends..."
-              value={friendQuery}
-              onChange={(e) => setFriendQuery(e.target.value)}
-            />
-
-            <div className="party-friends-list">
+            <input type="text" placeholder="Search friends..." value={friendQuery} onChange={(e) => setFriendQuery(e.target.value)} />
+            <div className="croc-friends">
               {filteredFriends.length === 0 ? (
-                <p className="party-empty">No friends found.</p>
+                <p>No friends found. Share the room code or link instead.</p>
               ) : (
-                filteredFriends.map((friend) => {
-                  const sent = !!invitedIds[friend.id];
-                  return (
-                    <div key={friend.id} className="party-friend-row">
-                      <div>
-                        <b>{friend.name || 'Player'}</b>
-                        <small>
-                          {friend.online ? '🟢 Online' : '⚪ Offline'} •{' '}
-                          {friend.email}
-                        </small>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={sent || sendingId === friend.id}
-                        onClick={() => handleInviteFriend(friend)}
-                      >
-                        {sent ? 'Invited ✓' : '+ Invite'}
-                      </button>
+                filteredFriends.map((friend) => (
+                  <div key={friend.id} className="croc-friend">
+                    <div>
+                      <b>{friend.name || 'Player'}</b>
+                      <small>{friend.online ? '🟢 Online' : '⚪ Offline'}</small>
                     </div>
-                  );
-                })
+                    <button type="button" disabled={!!invitedIds[friend.id]} onClick={() => handleInviteFriend(friend)}>
+                      {invitedIds[friend.id] ? 'Invited ✓' : '+ Invite'}
+                    </button>
+                  </div>
+                ))
               )}
             </div>
           </section>
@@ -881,32 +602,27 @@ export default function CrocGame({ user, roomId, onHome }) {
       )}
 
       {screen === 'winner' && winner && (
-        <section className="modal">
+        <section className="croc-modal">
           <h2>🏆 {winner.name} wins!</h2>
-          <button
-            type="button"
-            className="go"
-            onClick={playMode === 'online' ? startOnlineGame : startLocalGame}
-          >
-            Play again
-          </button>
+          <p>Last player standing — the croc is still hungry…</p>
+          <div className="croc-actions">
+            <button type="button" onClick={resetToModeSelect}>Change Mode</button>
+            <button type="button" className="croc-go" onClick={playMode === 'online' ? startOnlineGame : startLocalGame}>
+              Play again
+            </button>
+          </div>
         </section>
       )}
-
       {screen === 'winner' &&
         Array.from({ length: 60 }, (_, i) => (
           <i
             key={i}
-            className="confetti"
-            style={{
-              left: `${(i * 17) % 100}%`,
-              background: COLORS[i % 6],
-              animationDelay: `${(i % 20) * -0.15}s`,
-            }}
+            className="croc-confetti"
+            style={{ left: `${(i * 17) % 100}%`, background: COLORS[i % 6], animationDelay: `${(i % 20) * -0.15}s` }}
           />
         ))}
 
-      <ul className="dock">
+      <ul className="croc-dock">
         {players.map((p, i) => (
           <li
             key={i}
@@ -915,49 +631,36 @@ export default function CrocGame({ user, roomId, onHome }) {
               screen === 'game' && !alert && game?.turn === i && 'turn',
               alert?.player === i && 'hit',
               !p.lives && 'out',
-            ]
-              .filter(Boolean)
-              .join(' ')}
+            ].filter(Boolean).join(' ')}
           >
-            <span className="face">{p.lives ? FACES[i] : '💀'}</span>
+            <span className="croc-face">{p.lives ? FACES[i] : '💀'}</span>
             <strong>{p.name}</strong>
-            <span>{p.lives} ♥</span>
+            <span>{'♥'.repeat(Math.max(0, p.lives)) || '—'}</span>
             <mark>
               {alert?.player === i
-                ? '-1 LIFE'
+                ? alert.eliminated ? 'ELIMINATED' : '-1 LIFE'
                 : !p.lives
                 ? 'ELIMINATED'
-                : 'YOUR TURN'}
+                : screen === 'game' && game?.turn === i
+                ? 'YOUR TURN'
+                : ''}
             </mark>
           </li>
         ))}
       </ul>
 
-      <aside className="chat">
+      <aside className="croc-chat">
         <div ref={(el) => el && (el.scrollTop = el.scrollHeight)}>
           {chat.map((m, i) => (
-            <p key={i}>
-              <b>{m.who}:</b> {m.text}
-            </p>
+            <p key={i}><b>{m.who}:</b> {m.text}</p>
           ))}
         </div>
-        <input
-          placeholder="Type a message…"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={sendChat}
-        />
+        <input placeholder="Type a message…" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={sendChat} />
       </aside>
 
-      <div className="utils">
-        <button type="button" onClick={resetToModeSelect}>
-          RESET / CHANGE MODE
-        </button>
-        {playMode === 'online' && (
-          <button type="button" onClick={() => setInviteOpen(true)}>
-            PARTY CODE: {roomCode}
-          </button>
-        )}
+      <div className="croc-utils">
+        <button type="button" onClick={resetToModeSelect}>RESET / CHANGE MODE</button>
+        {playMode === 'online' && <button type="button" onClick={() => setInviteOpen(true)}>PARTY CODE: {roomCode}</button>}
       </div>
     </main>
   );

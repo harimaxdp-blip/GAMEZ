@@ -1,28 +1,27 @@
-// To sync across devices, paste your Firebase Realtime Database URL here.
-// Test rules: { "rules": { "rooms": { ".read": true, ".write": true } } }
-export const FIREBASE_URL = '';
+// Same-device tab sync + chat via BroadcastChannel.
+//
+// Real online multiplayer (different phones/laptops) runs through
+// Firestore in CrocGame.jsx (crocRooms collection) — that is the
+// authoritative sync. This channel only mirrors state/chat between
+// tabs of the SAME browser, which is handy for testing: open the game
+// in two tabs with the same room code and they stay in sync.
+//
+// (The old version also had a placeholder Firebase Realtime Database
+//  path with an empty URL and double-stringified payloads; removed so
+//  nothing pretends to sync when it doesn't.)
 
 export function createRoomSync({ mode, room, onState, onChat, getState }) {
-  if (mode === 'local') return { send() {}, chat() {}, close() {} };
-  if (FIREBASE_URL) {
-    const base = `${FIREBASE_URL.replace(/\/$/, '')}/rooms/${room}`;
-    const listen = (key, cb) => {
-      const es = new EventSource(`${base}/${key}.json`);
-      es.addEventListener('put', (e) => {
-        const { path, data } = JSON.parse(e.data);
-        if (path === '/' && data) cb(JSON.parse(data));
-      });
-      return es;
-    };
-    const put = (key, v) => fetch(`${base}/${key}.json`, { method: 'PUT', body: JSON.stringify(JSON.stringify(v)) }).catch(console.error);
-    const streams = [listen('state', onState), listen('chat', onChat)];
-    return { send: (s) => put('state', s), chat: (m) => put('chat', m), close: () => streams.forEach((s) => s.close()) };
+  if (mode === 'local' || typeof BroadcastChannel === 'undefined') {
+    return { send() {}, chat() {}, close() {} };
   }
   const bc = new BroadcastChannel(`snapbite-${room}`);
   bc.onmessage = ({ data }) => {
-    if (data.type === 'state') onState(data.value);
-    if (data.type === 'chat') onChat(data.value);
-    if (data.type === 'hello' && getState()) bc.postMessage({ type: 'state', value: getState() });
+    if (!data) return;
+    if (data.type === 'state') onState?.(data.value);
+    else if (data.type === 'chat') onChat?.(data.value);
+    else if (data.type === 'hello' && getState?.()) {
+      bc.postMessage({ type: 'state', value: getState() });
+    }
   };
   bc.postMessage({ type: 'hello' });
   return {

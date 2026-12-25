@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 
+// OPTIONAL: drop a rigged model at public/models/crocodile_rigged.glb
+// (upper jaw node named "JawUpper", teeth named Tooth_0..Tooth_N,
+//  optional "Chomp" animation clip) and it replaces the procedural croc.
+// Without the file this quietly does nothing — the game runs as-is.
 export async function loadCroc(engine, url = '/models/crocodile_rigged.glb') {
   const draco = new DRACOLoader();
   draco.setDecoderPath('/draco/');
@@ -20,7 +24,6 @@ export async function loadCroc(engine, url = '/models/crocodile_rigged.glb') {
     const jaw = root.getObjectByName('JawUpper');
     if (engine.dead || !jaw) return false;
 
-    engine.proc.visible = false;
     engine.base.add(root);
     engine.base.updateMatrixWorld(true);
 
@@ -49,7 +52,7 @@ export async function loadCroc(engine, url = '/models/crocodile_rigged.glb') {
 
     engine.jaw = jaw;
     engine.jawRest = jaw.rotation.x;
-    engine.jawOpen = 0;
+    engine.jawOpen = engine.openAngle ?? -0.96;
     engine.eyes = [];
 
     const chomp = THREE.AnimationClip.findByName(gltf.animations, 'Chomp');
@@ -60,6 +63,7 @@ export async function loadCroc(engine, url = '/models/crocodile_rigged.glb') {
       engine.clip.clampWhenFinished = true;
     }
 
+    engine.proc.visible = false;
     const count = engine.custom?.length || engine.teeth.length || 16;
     const pressed = engine.teeth.flatMap((t, i) => (t.userData.down ? [i] : []));
     engine.buildTeeth(count);
