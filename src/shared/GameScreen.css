@@ -1,0 +1,34 @@
+.page-screen, .page-screen > .game-fit { display: contents; }
+.game-screen { position: fixed; inset: 0; z-index: 50; overflow: hidden; display: flex; justify-content: center; align-items: flex-start; background: #050816 center / cover no-repeat; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.game-fit { width: 100%; height: 100%; display: flex; flex-direction: column; transform-origin: top center; }
+.game-fit > * { flex: 1 0 auto; max-width: 100%; background: transparent !important; }
+.game-screen.scrollable-game { position: relative; inset: auto; min-height: 100dvh; overflow: visible; }
+.scrollable-game .game-fit { height: auto; min-height: 100dvh; }
+.scrollable-game .game-exit { position: fixed; }
+.game-exit { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: 8px; z-index: 60; width: 44px; height: 44px; border-radius: 50%; border: 1px solid #3b4a7a; background: #0c1230e6; color: #fff; font-size: 18px; }
+.bg-rps { background-image: url(../assets/bg/rps-wide.svg); }
+@media (orientation: portrait) { .bg-rps { background-image: url(../assets/bg/rps-tall.svg); } }
+.bg-runner { background-image: url(../assets/bg/runner-wide.svg); }
+@media (orientation: portrait) { .bg-runner { background-image: url(../assets/bg/runner-tall.svg); } }
+.bg-uno { background-image: url(../assets/bg/uno-wide.svg); }
+@media (orientation: portrait) { .bg-uno { background-image: url(../assets/bg/uno-tall.svg); } }
+.bg-tug { background-image: url(../assets/bg/tug-wide.svg); }
+@media (orientation: portrait) { .bg-tug { background-image: url(../assets/bg/tug-tall.svg); } }
+.bg-math { background-image: url(../assets/bg/math-wide.svg); }
+@media (orientation: portrait) { .bg-math { background-image: url(../assets/bg/math-tall.svg); } }
+.bg-water { background-image: url(../assets/bg/water-wide.svg); }
+@media (orientation: portrait) { .bg-water { background-image: url(../assets/bg/water-tall.svg); } }
+.bg-dino { background-image: url(../assets/bg/dino-wide.svg); }
+@media (orientation: portrait) { .bg-dino { background-image: url(../assets/bg/dino-tall.svg); } }
+.bg-cards { background-image: url(../assets/bg/cards-wide.svg); }
+@media (orientation: portrait) { .bg-cards { background-image: url(../assets/bg/cards-tall.svg); } }
+.bg-run { background-image: url(../assets/bg/run-wide.svg); }
+@media (orientation: portrait) { .bg-run { background-image: url(../assets/bg/run-tall.svg); } }
+.bg-croc { background-image: url(../assets/bg/croc-wide.svg); }
+@media (orientation: portrait) { .bg-croc { background-image: url(../assets/bg/croc-tall.svg); } }
+.bg-xox { background-image: url(../assets/bg/xox-wide.svg); }
+@media (orientation: portrait) { .bg-xox { background-image: url(../assets/bg/xox-tall.svg); } }
+.bg-four { background-image: url(../assets/bg/four-wide.svg); }
+@media (orientation: portrait) { .bg-four { background-image: url(../assets/bg/four-tall.svg); } }
+.bg-memory { background-image: url(../assets/bg/memory-wide.svg); }
+@media (orientation: portrait) { .bg-memory { background-image: url(../assets/bg/memory-tall.svg); } }

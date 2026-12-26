@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signed() { return request.auth != null; }
+    match /users/{uid} {
+      allow read: if signed();
+      allow write: if request.auth.uid == uid;
+      match /friends/{other} { allow read: if request.auth.uid == uid; allow write: if request.auth.uid in [uid, other]; }
+      match /incomingRequests/{other} { allow read: if request.auth.uid == uid; allow write: if request.auth.uid in [uid, other]; }
+      match /sentRequests/{other} { allow read: if request.auth.uid == uid; allow write: if request.auth.uid in [uid, other]; }
+    }
+    match /invites/{id} {
+      allow create, update: if signed() && request.resource.data.fromUid == request.auth.uid;
+      allow read, delete: if signed() && request.auth.uid in [resource.data.fromUid, resource.data.toUid];
+    }
+    match /rooms/{id} { allow read, write: if signed(); }
+    match /crocRooms/{id} {
+      allow read, write: if signed();
+      match /members/{uid} {
+        allow read: if signed();
+        allow write: if signed() && request.auth.uid == uid;
+      }
+    }
+    match /voiceRooms/{roomId} {
+      match /peers/{uid} {
+        allow read: if signed();
+        allow create, update, delete: if signed() && request.auth.uid == uid;
+      }
+      match /signals/{signalId} {
+        allow create: if signed()
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.to is string
+          && request.resource.data.to != request.auth.uid
+          && request.resource.data.type in ['offer', 'answer', 'ice'];
+        allow read, delete: if signed()
+          && request.auth.uid in [resource.data.from, resource.data.to];
+        allow update: if false;
+      }
+    }
+  }
+}

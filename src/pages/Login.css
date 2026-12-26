@@ -1,0 +1,179 @@
+@import url("https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap");
+
+.irah-login-page {
+  --blue: #1b9cff;
+  --green: #00e676;
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  padding: 32px 20px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 12% 15%, #0a3a6e 0, transparent 45%),
+    radial-gradient(circle at 88% 85%, #07472f 0, transparent 45%),
+    #040810;
+  color: #fff;
+  font-family: "Chakra Petch", system-ui, sans-serif;
+}
+.irah-login-page *, .irah-login-page *::before, .irah-login-page *::after { box-sizing: border-box; }
+
+.irah-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+.irah-floor {
+  position: absolute;
+  left: -50%;
+  right: -50%;
+  bottom: -10%;
+  height: 48%;
+  background-image:
+    linear-gradient(#1b9cff55 1px, transparent 1px),
+    linear-gradient(90deg, #00e67640 1px, transparent 1px);
+  background-size: 52px 52px;
+  transform: perspective(360px) rotateX(60deg);
+  -webkit-mask-image: linear-gradient(transparent, #000);
+  mask-image: linear-gradient(transparent, #000);
+  animation: irah-floor 2.5s linear infinite;
+}
+
+/* Beams: the angle lives in "rotate", so the animation can't overwrite it */
+.beam {
+  position: absolute;
+  width: 55%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--c), transparent);
+  box-shadow: 0 0 16px var(--c);
+  opacity: 0;
+  pointer-events: none;
+  animation: irah-sweep 8s linear infinite;
+}
+.b1 { --c: var(--blue); top: 18%; left: 0; rotate: -18deg; }
+.g1 { --c: var(--green); bottom: 22%; right: 0; rotate: -18deg; animation-direction: reverse; }
+.b2 { --c: var(--blue); bottom: 30%; left: 5%; rotate: 22deg; animation-delay: -3s; }
+.g2 { --c: var(--green); top: 30%; right: 5%; rotate: 22deg; animation-delay: -5s; animation-direction: reverse; }
+
+.crystal {
+  position: absolute;
+  width: var(--w);
+  aspect-ratio: 7 / 8;
+  clip-path: polygon(50% 0, 100% 38%, 78% 100%, 22% 100%, 0 38%);
+  background:
+    linear-gradient(90deg, #ffffff40 50%, transparent 50%),
+    linear-gradient(150deg, var(--c), #ffffff10);
+  filter: drop-shadow(0 0 14px var(--c));
+  pointer-events: none;
+  animation: irah-float 7s ease-in-out infinite;
+}
+.c1 { --w: 44px; --c: var(--blue); top: 15%; left: 12%; }
+.c2 { --w: 58px; --c: var(--green); top: 18%; right: 14%; animation-delay: -2s; }
+.c3 { --w: 34px; --c: var(--blue); bottom: 18%; left: 18%; animation-delay: -1s; }
+.c4 { --w: 48px; --c: var(--green); bottom: 14%; right: 16%; animation-delay: -4s; }
+.c5 { --w: 24px; --c: var(--blue); top: 52%; left: 7%; animation-delay: -3s; }
+
+/* Card: cut-corner HUD frame with a gradient edge */
+.irah-card {
+  --rx: 0deg;
+  --ry: 0deg;
+  --cut: polygon(28px 0, 100% 0, 100% calc(100% - 28px), calc(100% - 28px) 100%, 0 100%, 0 28px);
+  position: relative;
+  isolation: isolate;
+  margin: auto;
+  width: min(100%, 440px);
+  padding: 48px clamp(22px, 7vw, 42px) 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  clip-path: var(--cut);
+  background: linear-gradient(135deg, var(--blue), #ffffff20 35% 65%, var(--green));
+  transform: perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.2s ease-out;
+  animation: irah-enter 0.7s ease-out;
+}
+.irah-card::before {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  z-index: -1;
+  clip-path: var(--cut);
+  background: linear-gradient(160deg, #0d1a30f2, #060c18f7);
+}
+
+.irah-logo {
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(0 0 16px #1b9cff99) drop-shadow(0 0 16px #00e67666);
+  animation: irah-float-logo 4s ease-in-out infinite;
+}
+.irah-logo svg { width: 100%; height: 100%; }
+
+.irah-title {
+  margin: 22px 0 8px;
+  font-size: clamp(1.7rem, 8vw, 2.3rem);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  background: linear-gradient(90deg, #fff 20%, #6ec1ff 55%, var(--green));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.irah-sub { margin: 0 0 34px; color: #9fb2cc; }
+
+.irah-google-btn {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #fff;
+  color: #111827;
+  font: 700 1rem "Chakra Petch", system-ui, sans-serif;
+  cursor: pointer;
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.irah-google-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: -8px 8px 26px #1b9cff80, 8px 8px 26px #00e67666;
+}
+.irah-google-btn:active:not(:disabled) { transform: translateY(1px); }
+.irah-google-btn:focus-visible { outline: 3px solid var(--green); outline-offset: 4px; }
+.irah-google-btn:disabled { opacity: 0.75; cursor: wait; }
+
+.irah-spinner {
+  width: 20px;
+  height: 20px;
+  border: 3px solid #d1d5db;
+  border-top-color: var(--blue);
+  border-radius: 50%;
+  animation: irah-spin 0.8s linear infinite;
+}
+.irah-error { margin: 16px 0 0; color: #ff8a8a; font-size: 0.85rem; }
+
+@keyframes irah-floor { to { background-position: 0 52px; } }
+@keyframes irah-sweep {
+  0% { translate: -60% 0; opacity: 0; }
+  20%, 80% { opacity: 0.8; }
+  100% { translate: 60% 0; opacity: 0; }
+}
+@keyframes irah-float { 50% { translate: 0 -22px; rotate: 18deg; } }
+@keyframes irah-float-logo { 50% { translate: 0 -6px; } }
+@keyframes irah-enter { from { opacity: 0; translate: 0 30px; } }
+@keyframes irah-spin { to { rotate: 360deg; } }
+
+@media (max-width: 640px) {
+  .crystal { scale: 0.65; }
+  .c1 { top: 4%; }
+  .c2 { top: 5%; }
+  .c3 { bottom: 5%; }
+  .c4 { bottom: 4%; }
+  .c5 { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .irah-login-page *, .irah-login-page *::before { animation: none !important; transition: none !important; }
+  .irah-card { transform: none; }
+}
