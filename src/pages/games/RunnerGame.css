@@ -1,0 +1,109 @@
+/* Metro Dash runner — full-screen canvas, glass/neon HUD like the ref art.
+   All classes prefixed runner- so nothing clashes with App.css. */
+.runner-app{
+  position:fixed;inset:0;height:100dvh;overflow:hidden;z-index:30;
+  background:#241b4d;color:#fff;font-family:inherit;
+  touch-action:none;user-select:none;-webkit-user-select:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.runner-canvas{position:absolute;inset:0;display:block}
+
+.runner-hud{
+  position:absolute;top:0;left:0;right:0;z-index:5;pointer-events:none;
+  display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+  padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left));
+}
+.runner-hud button{pointer-events:auto}
+.runner-left{display:flex;gap:8px}
+.runner-left button{
+  width:46px;height:46px;border-radius:14px;font-size:19px;font-weight:900;cursor:pointer;
+  color:#fff;background:rgba(16,14,48,.62);border:1.5px solid rgba(120,220,255,.65);
+  box-shadow:0 0 14px rgba(53,214,255,.35),inset 0 0 12px rgba(53,214,255,.18);
+  backdrop-filter:blur(5px);
+}
+.runner-left button:active{transform:scale(.93)}
+
+.runner-dist{
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:7px 30px 9px;border-radius:0 0 26px 26px;text-align:center;
+  background:linear-gradient(180deg,rgba(10,16,54,.88),rgba(10,30,70,.72));
+  border:1.5px solid rgba(53,214,255,.8);border-top:none;
+  box-shadow:0 6px 26px rgba(53,214,255,.4);
+}
+.runner-dist strong{font-size:clamp(24px,4.6vw,40px);line-height:1;letter-spacing:1px;text-shadow:0 0 16px rgba(120,230,255,.85)}
+.runner-dist span{font-size:clamp(10px,1.8vw,13px);font-weight:900;letter-spacing:1.6px;color:#ffd43b}
+
+.runner-right{display:flex;flex-direction:column;align-items:flex-end;gap:7px}
+.runner-coins{
+  font-size:clamp(18px,3.4vw,26px);font-weight:900;padding:4px 14px;border-radius:99px;
+  background:rgba(16,14,48,.62);border:1.5px solid rgba(255,212,59,.7);
+  box-shadow:0 0 14px rgba(255,190,40,.35);backdrop-filter:blur(5px);
+}
+.runner-high{
+  display:flex;flex-direction:column;align-items:flex-end;font-size:10px;font-weight:800;
+  letter-spacing:1.2px;color:#cfd8ff;padding:5px 12px;border-radius:12px;
+  background:rgba(16,14,48,.55);border:1px solid rgba(160,170,255,.45);backdrop-filter:blur(5px);
+}
+.runner-high strong{font-size:16px;color:#fff;letter-spacing:.4px}
+
+.runner-meta{
+  position:absolute;right:calc(12px + env(safe-area-inset-right));
+  bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;
+  display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none;
+}
+.runner-meta span{
+  font-size:11px;font-weight:800;letter-spacing:1px;padding:5px 11px;border-radius:9px;
+  background:rgba(16,14,48,.55);border:1px solid rgba(160,170,255,.4);backdrop-filter:blur(4px);
+}
+
+.runner-touch{
+  position:absolute;left:calc(12px + env(safe-area-inset-left));
+  bottom:calc(12px + env(safe-area-inset-bottom));z-index:6;display:none;gap:9px;
+}
+.runner-touch button{
+  width:58px;height:58px;border-radius:50%;font-size:21px;font-weight:900;cursor:pointer;color:#fff;
+  background:rgba(16,14,48,.5);border:1.5px solid rgba(120,220,255,.6);backdrop-filter:blur(4px);
+}
+.runner-touch button:active{transform:scale(.92);background:rgba(53,120,255,.55)}
+@media (pointer:coarse){.runner-touch{display:flex}.runner-meta{display:none}}
+
+.runner-panel{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;
+  width:min(430px,93vw);max-height:90dvh;overflow:auto;text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+  padding:26px 24px;border-radius:24px;color:#eef2ff;
+  background:linear-gradient(165deg,rgba(24,18,66,.94),rgba(52,20,74,.92));
+  border:1.5px solid rgba(120,220,255,.55);
+  box-shadow:0 24px 60px rgba(0,0,0,.6),0 0 34px rgba(53,214,255,.25);
+  backdrop-filter:blur(8px);animation:runner-pop .28s ease-out;
+}
+@keyframes runner-pop{from{transform:translate(-50%,-46%) scale(.94);opacity:0}}
+.runner-panel h2{margin:0;font-size:clamp(30px,6vw,42px);text-shadow:0 0 22px rgba(255,120,200,.65)}
+.runner-panel p{margin:0;opacity:.92;line-height:1.45}
+.runner-panel small{opacity:.75;line-height:1.5}
+.runner-panel button{
+  min-width:min(260px,80vw);padding:13px 22px;border-radius:99px;cursor:pointer;
+  font:inherit;font-size:17px;font-weight:900;color:#fff;
+  background:rgba(255,255,255,.1);border:1.5px solid rgba(160,200,255,.6);
+}
+.runner-panel button:active{transform:scale(.96)}
+.runner-panel .runner-go{
+  font-size:21px;color:#241b00;border-color:#ffd43b;
+  background:linear-gradient(180deg,#ffe066,#ffb703);
+  box-shadow:0 8px 26px rgba(255,183,3,.5);
+}
+.runner-best{font-weight:900;color:#ffd43b;font-size:18px}
+.runner-stats{display:grid;grid-template-columns:1fr 1fr;gap:9px;width:100%}
+.runner-stats span{
+  display:flex;flex-direction:column;gap:2px;font-size:11px;font-weight:800;letter-spacing:1px;
+  color:#b9c6ff;padding:10px;border-radius:14px;background:rgba(255,255,255,.07);
+  border:1px solid rgba(160,170,255,.3);
+}
+.runner-stats strong{font-size:21px;color:#fff;letter-spacing:0}
+
+@media (max-width:640px){
+  .runner-dist{padding:5px 16px 7px}
+  .runner-left button{width:40px;height:40px;font-size:16px}
+  .runner-high{display:none}
+}
+@media (prefers-reduced-motion:reduce){.runner-panel{animation:none}}

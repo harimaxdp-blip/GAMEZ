@@ -1,0 +1,16 @@
+/* Dark arena modal shell; panel internals live in styles/theme.css */
+.invite-backdrop { z-index: 320; }
+.invite-modal {
+  background: linear-gradient(165deg, rgba(22, 34, 84, 0.97), rgba(8, 13, 38, 0.98));
+  border: 1px solid var(--gz-line, rgba(120, 170, 255, 0.28));
+  border-radius: 20px;
+  color: var(--gz-text, #f4f8ff);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 32px rgba(47, 185, 255, 0.18);
+}
+.invite-modal .invite-panel { border: 0; background: transparent; box-shadow: none; backdrop-filter: none; padding: 0; }
+.invite-head {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; margin-bottom: 14px;
+}
+.invite-head h3 { margin: 0; font-size: 1.12rem; font-weight: 900; }
+.invite-head .arena-btn { min-height: 40px; padding: 7px 13px; }
