@@ -107,3 +107,12 @@
   .runner-high{display:none}
 }
 @media (prefers-reduced-motion:reduce){.runner-panel{animation:none}}
+/* icons + fullscreen + zero-delay input */
+.runner-app{position:fixed;inset:0;width:100vw;height:100dvh;margin:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.runner-app button{touch-action:manipulation}
+.runner-app img{-webkit-user-drag:none;user-drag:none}
+.runner-app svg{flex:none;vertical-align:-.15em}
+.runner-app{touch-action:none}
+.runner-left button,.runner-touch button{display:grid;place-items:center}
+.runner-coins,.runner-meta span,.runner-best,.runner-panel button,.runner-panel h2{display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.runner-stats strong{display:inline-flex;align-items:center;gap:5px}

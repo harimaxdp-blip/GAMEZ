@@ -107,3 +107,15 @@
 
 @media (max-width:560px){.rps-panel{padding:8px 10px}.rps-avatar{display:none}.rps-arena{clip-path:none;border-radius:18px}}
 @media (prefers-reduced-motion:reduce){.rps-root *, .rps-root *::before, .rps-root *::after{animation:none!important;transition:none!important}}
+/* icons + fullscreen + zero-delay input */
+.rps-root{position:fixed;inset:0;width:100vw;height:100dvh;margin:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.rps-root button{touch-action:manipulation}
+.rps-root img{-webkit-user-drag:none;user-drag:none}
+.rps-root svg{flex:none;vertical-align:-.15em}
+.rps-title,.rps-iconbtn,.rps-bigbtn,.rps-ghostbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.rps-avatar{display:grid;place-items:center}
+.rps-card-art{display:grid;place-items:center;line-height:1}
+.rps-slot-emoji{display:grid;place-items:center;line-height:1}
+.rps-modal-emoji{display:flex;align-items:center;justify-content:center;gap:10px}
+.rps-ring-num{display:grid;place-items:center}
+.rps-title svg{color:#38bdf8}

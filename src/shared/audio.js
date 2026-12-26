@@ -145,16 +145,6 @@ export const audio = {
     tone(49, 33, 1.4, 0.4, 0.7); // deep final thump
   },
 
-  // "dun dun dun" drum hits, then a rising finish.
-  winDrums() {
-    if (!ac()) return;
-    [0, 0.22, 0.44, 0.66, 0.88, 1.1].forEach((d, i) => {
-      tone(150 + i * 12, 50, 0.2, 0.35, d, 'sine');
-      tone(262 + i * 40, 262 + i * 40, 0.18, 0.14, d, 'sawtooth');
-    });
-    [523, 659, 784, 1047].forEach((f) => tone(f, f, 1.1, 0.12, 1.36, 'triangle'));
-  },
-
   playWin() {
     if (!ac()) return;
     [523, 659, 784, 1047, 1319].forEach((f, i) => {

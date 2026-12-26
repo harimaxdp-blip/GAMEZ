@@ -1,0 +1,100 @@
+/* Snap Bite 3D — all classes prefixed croc- so nothing clashes with App.css */
+.croc-app{position:relative;width:100%;height:100dvh;min-height:520px;overflow:hidden;background:#04100c;color:#eafff2;font-family:inherit}
+.croc-app.bitten{animation:croc-shake .45s}
+@keyframes croc-shake{0%,100%{transform:none}20%{transform:translate(-7px,3px)}45%{transform:translate(6px,-4px)}70%{transform:translate(-4px,-2px)}}
+@media (prefers-reduced-motion:reduce){.croc-app.bitten{animation:none}.croc-confetti{display:none}}
+.croc-stage{position:absolute;inset:0}
+.croc-stage canvas{display:block;touch-action:none}
+.croc-head{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;z-index:5;pointer-events:none;flex-wrap:wrap}
+.croc-head button{pointer-events:auto}
+.croc-brand{display:flex;align-items:center;gap:8px}
+.croc-brand h1{font-size:clamp(17px,3.4vw,26px);margin:0;letter-spacing:.5px;text-shadow:0 2px 14px #000}
+.croc-room{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
+.croc-nav{display:flex;gap:6px}
+.croc-app button{background:#10281ecc;color:#eafff2;border:1px solid #2e6b4d;border-radius:99px;padding:8px 14px;font-weight:700;cursor:pointer;backdrop-filter:blur(4px)}
+.croc-app button:active{transform:scale(.96)}
+.croc-app button:disabled{opacity:.45;cursor:wait}
+.croc-go{background:#ffd814!important;color:#14123a!important;border-color:#ffd814!important}
+.croc-banner{position:absolute;top:64px;left:50%;transform:translateX(-50%);z-index:5;background:#0a1f16d9;border:1px solid #2e6b4d;border-radius:16px;padding:10px 18px 14px;font-weight:800;text-align:center;max-width:92vw;overflow:hidden}
+.croc-banner i{position:absolute;left:0;bottom:0;height:4px;background:#ffd814;transition:width .1s linear}
+.croc-banner.hot{background:#4a0a12e6;border-color:#ff3b55}
+.croc-banner em{color:#ffd814;font-style:normal}
+.croc-chomp{position:absolute;inset:0;display:grid;place-content:center;z-index:6;pointer-events:none;font-size:clamp(44px,11vw,110px);font-weight:900;color:#ff3b55;text-shadow:0 0 34px #ff0022,0 4px 0 #30040a;animation:croc-pop .35s;text-align:center}
+.croc-chomp small{font-size:clamp(16px,3.4vw,28px);color:#fff}
+@keyframes croc-pop{from{transform:scale(1.7);opacity:0}}
+.croc-tip{position:absolute;z-index:5;transform:translate(-50%,-160%);background:#ffd814;color:#14123a;font-weight:900;font-size:12px;padding:4px 10px;border-radius:99px;pointer-events:none}
+.croc-toast{position:absolute;bottom:118px;left:50%;transform:translateX(-50%);z-index:9;background:#000c;border:1px solid #2e6b4d;padding:8px 16px;border-radius:99px;font-weight:700;white-space:nowrap}
+.croc-modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:8;width:min(480px,94vw);max-height:86dvh;overflow:auto;background:#0a1f16f2;border:1px solid #2e6b4d;border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 60px #000a}
+.croc-modal h2{margin:0}
+.croc-modal label{display:flex;flex-direction:column;gap:4px;font-weight:700}
+.croc-modal input[type=range]{width:100%;accent-color:#ffd814}
+.croc-modal input[type=text],.croc-names input{background:#06150e;color:#eafff2;border:2px solid #2e6b4d;border-radius:12px;padding:10px 12px;font:inherit}
+.croc-names{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.croc-mode-choices{display:grid;gap:10px}
+.croc-mode-choices button{display:flex;flex-direction:column;gap:4px;padding:16px;font-size:17px;text-align:left;border-radius:16px}
+.croc-mode-choices small{font-weight:500;opacity:.75}
+.croc-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.croc-waiting{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.croc-waiting li{display:flex;gap:10px;align-items:center;background:#06150e;border-radius:12px;padding:10px 12px}
+.croc-waiting li.slot{opacity:.55}
+.croc-backdrop{position:absolute;inset:0;z-index:10;background:#000a;display:grid;place-items:center}
+.croc-invite{position:relative;left:auto;top:auto;transform:none}
+.croc-invite-head{display:flex;justify-content:space-between;align-items:center}
+.croc-code-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#06150e;border-radius:14px;padding:12px}
+.croc-code-bar strong{font-size:26px;letter-spacing:3px;color:#ffd814}
+.croc-friends{display:grid;gap:8px;max-height:240px;overflow:auto}
+.croc-friend{display:flex;justify-content:space-between;align-items:center;background:#06150e;border-radius:12px;padding:10px 12px}
+.croc-friend small{display:block;opacity:.7}
+.croc-dock{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;z-index:5;display:flex;gap:8px;list-style:none;margin:0;padding:0;max-width:98vw;overflow-x:auto}
+.croc-dock li{min-width:92px;background:#0a1f16d9;border:2px solid #234;border-radius:16px;padding:8px;text-align:center;display:flex;flex-direction:column;gap:1px}
+.croc-dock li.turn{border-color:var(--c);box-shadow:0 0 18px var(--c);transform:translateY(-5px)}
+.croc-dock li.hit{border-color:#ff3b55;box-shadow:0 0 22px #ff0022}
+.croc-dock li.out{opacity:.45;filter:grayscale(1)}
+.croc-face{font-size:24px}
+.croc-dock mark{background:none;color:#ffd814;font-size:10px;font-weight:900;min-height:12px}
+.croc-chat{position:absolute;right:10px;bottom:118px;z-index:4;width:min(250px,62vw);background:#06150eb8;border:1px solid #1d4630;border-radius:16px;padding:8px;backdrop-filter:blur(4px)}
+.croc-chat>div{max-height:110px;overflow:auto;font-size:13px}
+.croc-chat p{margin:2px 0}
+.croc-chat input{width:100%;box-sizing:border-box;background:#04100c;color:#eafff2;border:1px solid #2e6b4d;border-radius:10px;padding:8px;font:inherit}
+.croc-utils{position:absolute;left:10px;bottom:118px;z-index:4;display:flex;flex-direction:column;gap:6px}
+.croc-confetti{position:absolute;top:-4%;width:9px;height:15px;z-index:7;animation:croc-fall 2.6s linear infinite}
+@keyframes croc-fall{to{transform:translateY(110dvh) rotate(640deg)}}
+@media (max-width:700px){
+  .croc-chat{display:none}
+  .croc-utils{bottom:104px}
+  .croc-banner{top:104px;font-size:14px}
+  .croc-dock li{min-width:74px;padding:6px}
+}
+/* v2: true full-screen, HUD is small glass overlay only */
+.croc-app{position:fixed;inset:0;height:100dvh;min-height:0}
+.croc-head{padding:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 0 calc(10px + env(safe-area-inset-left));flex-wrap:nowrap}
+.croc-brand h1{font-size:15px;opacity:.92}
+.croc-room{font-size:11px}.croc-room button{padding:5px 9px;font-size:11px}
+.croc-nav button{padding:6px 9px}
+.croc-banner{top:calc(52px + env(safe-area-inset-top));padding:6px 14px 9px;border-radius:99px;font-size:13px;background:#04120bd9;backdrop-filter:blur(6px)}
+.croc-dock{bottom:calc(8px + env(safe-area-inset-bottom));gap:6px}
+.croc-dock li{min-width:64px;padding:5px 8px;border-radius:12px;background:#04120bb8;backdrop-filter:blur(6px);font-size:12px}
+.croc-dock li.turn{transform:none;box-shadow:0 0 0 2px var(--c)}
+.croc-face{font-size:16px}.croc-dock mark{display:none}
+.croc-chat{display:none}
+.croc-utils{left:auto;right:10px;bottom:calc(76px + env(safe-area-inset-bottom))}
+.croc-utils button{padding:6px 10px;font-size:11px}
+.croc-toast{bottom:84px}
+@media (max-width:700px){.croc-banner{top:calc(50px + env(safe-area-inset-top));font-size:12px;max-width:94vw}.croc-brand h1{display:none}.croc-dock li{min-width:56px}}
+/* Horror: dim vignette + red danger edge, hand-over-teeth dread */
+.croc-app::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;background:radial-gradient(ellipse at 50% 45%,transparent 52%,rgba(0,0,0,.55) 88%,rgba(20,0,4,.8));box-shadow:inset 0 0 120px rgba(120,0,16,.35)}
+.croc-tip{font-size:22px;background:none;color:#fff;text-shadow:0 3px 12px #000;transform:translate(-50%,-120%) rotate(-12deg)}
+.croc-stage canvas{cursor:pointer}
+@media (max-width:700px){.croc-dock li{min-width:54px;font-size:11px;padding:4px 5px}.croc-dock strong{white-space:nowrap}.croc-utils{bottom:auto;top:calc(96px + env(safe-area-inset-top))}.croc-room b{display:none}}
+/* v3: painted forest plate behind transparent 3D canvas */
+.croc-stage{background:url('images/croc-forest-bg.jpg') center/cover no-repeat #0a2018}
+@media (orientation:portrait){.croc-stage{background-image:url('images/croc-forest-bg-portrait.jpg')}}
+/* icons + fullscreen + zero-delay input */
+.croc-app{position:fixed;inset:0;width:100vw;height:100dvh;margin:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.croc-app button{touch-action:manipulation}
+.croc-app img{-webkit-user-drag:none;user-drag:none}
+.croc-app svg{flex:none;vertical-align:-.15em}
+.croc-app button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.croc-stage canvas{touch-action:none}
+.croc-banner{display:inline-flex;align-items:center;gap:8px}
+.croc-mode-choices .croc-go{flex-direction:column}

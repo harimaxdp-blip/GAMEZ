@@ -1,15 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { audio } from '../../shared/audio.js';
+import { Mountain, FileText, Scissors, Star, Trophy, Skull, Bot, Users, EyeOff, Swords, Zap, Volume2, VolumeX, ArrowLeft, Play, Repeat } from 'lucide-react';
 import './RpsArena.css';
+// Instant tap: act on pointerdown; trailing click (detail>0) ignored,
+// keyboard click (detail===0) still works. No double-fire.
+const pd = (fn) => (e) => { if (e.type === 'click' && e.detail !== 0) return; fn(e); };
+const Stars = ({ n, total = 3 }) => <>{Array.from({ length: total }, (_, i) => <Star key={i} size={16} fill={i < n ? 'currentColor' : 'none'} style={{ verticalAlign: '-2px' }} />)}</>;
 
 // RPS ARENA — neon VS arena (Stone / Paper / Scissors), first to 3, best of 5.
 // Modes: vs Bot (bot counters your most-played weapon) or 2P same device
 // (secret picks with a pass-the-device screen). Keys 1/2/3 or R/P/S.
 
 const WEAPONS = [
-  { id: 'stone', name: 'STONE', emoji: '🪨', beats: 'scissors', beatsLabel: 'BEATS SCISSORS', cls: 'gold', key: '1' },
-  { id: 'paper', name: 'PAPER', emoji: '📄', beats: 'stone', beatsLabel: 'BEATS STONE', cls: 'cyan', key: '2' },
-  { id: 'scissors', name: 'SCISSORS', emoji: '✂️', beats: 'paper', beatsLabel: 'BEATS PAPER', cls: 'purple', key: '3' },
+  { id: 'stone', name: 'STONE', Icon: Mountain, beats: 'scissors', beatsLabel: 'BEATS SCISSORS', cls: 'gold', key: '1' },
+  { id: 'paper', name: 'PAPER', Icon: FileText, beats: 'stone', beatsLabel: 'BEATS STONE', cls: 'cyan', key: '2' },
+  { id: 'scissors', name: 'SCISSORS', Icon: Scissors, beats: 'paper', beatsLabel: 'BEATS PAPER', cls: 'purple', key: '3' },
 ];
 const byId = (id) => WEAPONS.find((w) => w.id === id);
 const counterOf = (id) => WEAPONS.find((w) => w.beats === id).id;
@@ -145,18 +150,17 @@ export default function RpsArena({ user, onHome }) {
   };
 
   const ring = 2 * Math.PI * 34;
-  const stars = (n) => '★★★'.slice(0, n) + '☆☆☆'.slice(0, TARGET - n);
   const banner = phase === 'reveal'
-    ? result === 0 ? '🤝 DRAW — REPLAY ROUND'
-      : result === 1 ? `🏆 ${p1Name} TAKES THE ROUND!` : `💥 ${oppName} TAKES THE ROUND!`
+    ? result === 0 ? 'DRAW — REPLAY ROUND'
+      : result === 1 ? `${p1Name} TAKES THE ROUND!` : `${oppName} TAKES THE ROUND!`
     : phase === 'thinking' ? `${oppName} IS THINKING…`
       : mode === '2p' ? `${picker === 1 ? p1Name : oppName} — CHOOSE YOUR WEAPON!` : 'CHOOSE YOUR WEAPON!';
 
   const slot = (pick, side) => (
     <div className={`rps-slot rps-slot-${side} ${phase === 'reveal' && pick ? 'rps-slot-in' : ''} ${phase === 'reveal' && result === (side === 'left' ? 1 : 2) ? 'rps-slot-win' : ''}`}>
       {phase === 'reveal' && pick
-        ? <><span className="rps-slot-emoji">{byId(pick).emoji}</span><span className="rps-slot-name">{byId(pick).name}</span></>
-        : <span className="rps-slot-q">{side === 'right' || pick ? '?' : '🂠'}</span>}
+        ? <><span className="rps-slot-emoji">{(() => { const PickIcon = byId(pick).Icon; return <PickIcon size={84} strokeWidth={1.4} />; })()}</span><span className="rps-slot-name">{byId(pick).name}</span></>
+        : <span className="rps-slot-q">?</span>}
     </div>
   );
 
@@ -164,17 +168,17 @@ export default function RpsArena({ user, onHome }) {
     <div className="rps-root">
       <div className="rps-bg" aria-hidden="true" />
       <header className="rps-top">
-        <button type="button" className="rps-iconbtn" onClick={() => { sfx('playClick'); onHome?.(); }} aria-label="Back to home">←</button>
-        <div className="rps-title">⚔️ RPS ARENA</div>
-        <button type="button" className="rps-iconbtn" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>{muted ? '🔇' : '🔊'}</button>
+        <button type="button" className="rps-iconbtn" onClick={() => { sfx('playClick'); onHome?.(); }} aria-label="Back to home"><ArrowLeft size={20} /></button>
+        <div className="rps-title"><Swords size={22} /> RPS ARENA</div>
+        <button type="button" className="rps-iconbtn" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>{muted ? <VolumeX size={20} /> : <Volume2 size={20} />}</button>
       </header>
 
       <section className="rps-hud">
         <div className="rps-panel rps-panel-blue">
-          <div className="rps-avatar">🦸</div>
+          <div className="rps-avatar"><Star size={40} fill="currentColor" /></div>
           <div>
             <div className="rps-pname">{p1Name}</div>
-            <div className="rps-stars" aria-label={`Score ${score[0]}`}>{stars(score[0])} <span>SCORE: {score[0]}</span></div>
+            <div className="rps-stars" aria-label={`Score ${score[0]}`}><Stars n={score[0]} total={TARGET} /> <span>SCORE: {score[0]}</span></div>
             <div className="rps-turn">{phase === 'choose' && picker === 1 ? 'YOUR TURN' : ' '}</div>
           </div>
         </div>
@@ -186,7 +190,7 @@ export default function RpsArena({ user, onHome }) {
               <circle cx="40" cy="40" r="34" className={`rps-ring-fg ${timeLeft <= 3 && phase === 'choose' ? 'rps-ring-danger' : ''}`}
                 strokeDasharray={ring} strokeDashoffset={ring * (1 - timeLeft / PICK_SECONDS)} />
             </svg>
-            <div className="rps-ring-num">{phase === 'choose' ? Math.ceil(timeLeft) : '⚡'}</div>
+            <div className="rps-ring-num">{phase === 'choose' ? Math.ceil(timeLeft) : <Zap size={26} fill="currentColor" />}</div>
           </div>
           <div className="rps-round">ROUND {round} / 5 · FIRST TO {TARGET}</div>
         </div>
@@ -194,10 +198,10 @@ export default function RpsArena({ user, onHome }) {
         <div className="rps-panel rps-panel-red">
           <div>
             <div className="rps-pname">{oppName}</div>
-            <div className="rps-stars" aria-label={`Score ${score[1]}`}>{stars(score[1])} <span>SCORE: {score[1]}</span></div>
+            <div className="rps-stars" aria-label={`Score ${score[1]}`}><Stars n={score[1]} total={TARGET} /> <span>SCORE: {score[1]}</span></div>
             <div className="rps-turn">{phase === 'thinking' ? 'THINKING…' : phase === 'choose' && picker === 2 ? 'YOUR TURN' : ' '}</div>
           </div>
-          <div className="rps-avatar">{mode === 'bot' ? '🤖' : '🥷'}</div>
+          <div className="rps-avatar">{mode === 'bot' ? <Bot size={42} /> : <EyeOff size={42} />}</div>
         </div>
       </section>
 
@@ -215,8 +219,8 @@ export default function RpsArena({ user, onHome }) {
             className={`rps-card rps-card-${w.cls} ${(phase === 'thinking' || phase === 'reveal') && pick1 === w.id ? 'rps-card-picked' : ''}`}
             disabled={phase !== 'choose'}
             onMouseEnter={() => phase === 'choose' && sfx('playHover')}
-            onClick={() => choose(w.id)}>
-            <span className="rps-card-art">{w.emoji}</span>
+            onPointerDown={pd(() => choose(w.id))} onClick={pd(() => choose(w.id))}>
+            <span className="rps-card-art"><w.Icon size={84} strokeWidth={1.4} /></span>
             <span className="rps-card-name">{w.name}</span>
             <span className="rps-card-beats">{w.beatsLabel}</span>
             <span className="rps-card-key">[{w.key}]</span>
@@ -227,12 +231,12 @@ export default function RpsArena({ user, onHome }) {
       {phase === 'menu' && (
         <div className="rps-overlay">
           <div className="rps-modal">
-            <div className="rps-modal-emoji">🪨📄✂️</div>
+            <div className="rps-modal-emoji"><Mountain size={46} /> <FileText size={46} /> <Scissors size={46} /></div>
             <h3>RPS ARENA</h3>
             <p>Stone crushes Scissors · Scissors cut Paper · Paper covers Stone.<br />First to {TARGET} round-wins takes the match. Pick before the ring runs out!</p>
-            <button type="button" className="rps-bigbtn rps-bigbtn-blue" onClick={() => startMatch('bot')}>🤖 VS BOT</button>
-            <button type="button" className="rps-bigbtn rps-bigbtn-red" onClick={() => startMatch('2p')}>👥 2 PLAYERS · SAME DEVICE</button>
-            <button type="button" className="rps-ghostbtn" onClick={() => onHome?.()}>← Home</button>
+            <button type="button" className="rps-bigbtn rps-bigbtn-blue" onClick={() => startMatch('bot')}><Bot size={20} /> VS BOT</button>
+            <button type="button" className="rps-bigbtn rps-bigbtn-red" onClick={() => startMatch('2p')}><Users size={20} /> 2 PLAYERS · SAME DEVICE</button>
+            <button type="button" className="rps-ghostbtn" onClick={() => onHome?.()}><ArrowLeft size={16} /> Home</button>
           </div>
         </div>
       )}
@@ -240,11 +244,11 @@ export default function RpsArena({ user, onHome }) {
       {phase === 'pass' && (
         <div className="rps-overlay">
           <div className="rps-modal">
-            <div className="rps-modal-emoji">🙈</div>
+            <div className="rps-modal-emoji"><EyeOff size={52} /></div>
             <h3>PLAYER 1 LOCKED IN!</h3>
             <p>Pass the device to <b>PLAYER 2</b> — no peeking!</p>
             <button type="button" className="rps-bigbtn rps-bigbtn-red"
-              onClick={() => { sfx('playClick'); setPicker(2); setPhase('choose'); }}>I&rsquo;M PLAYER 2 — READY ▶</button>
+              onClick={() => { sfx('playClick'); setPicker(2); setPhase('choose'); }}>I&rsquo;M PLAYER 2 — READY <Play size={18} fill="currentColor" /></button>
           </div>
         </div>
       )}
@@ -252,14 +256,14 @@ export default function RpsArena({ user, onHome }) {
       {phase === 'over' && (
         <div className="rps-overlay">
           <div className="rps-modal">
-            <div className="rps-modal-emoji">{score[0] > score[1] ? '🏆' : '💀'}</div>
+            <div className="rps-modal-emoji">{score[0] > score[1] ? <Trophy size={54} /> : <Skull size={54} />}</div>
             <h3>{score[0] > score[1] ? p1Name : oppName} WINS {Math.max(...score)}–{Math.min(...score)}!</h3>
             <p>{mode === 'bot' ? (score[0] > score[1] ? 'Arena champion! The bot will study your habits…' : 'The bot read your pattern. Mix it up!') : 'GG! Run it back?'}</p>
-            <button type="button" className="rps-bigbtn rps-bigbtn-blue" onClick={() => startMatch(mode)}>🔁 REMATCH</button>
+            <button type="button" className="rps-bigbtn rps-bigbtn-blue" onClick={() => startMatch(mode)}><Repeat size={20} /> REMATCH</button>
             <button type="button" className="rps-bigbtn rps-bigbtn-red" onClick={() => startMatch(mode === 'bot' ? '2p' : 'bot')}>
-              {mode === 'bot' ? '👥 2 PLAYERS' : '🤖 VS BOT'}
+              {mode === 'bot' ? <><Users size={20} /> 2 PLAYERS</> : <><Bot size={20} /> VS BOT</>}
             </button>
-            <button type="button" className="rps-ghostbtn" onClick={() => onHome?.()}>← Home</button>
+            <button type="button" className="rps-ghostbtn" onClick={() => onHome?.()}><ArrowLeft size={16} /> Home</button>
           </div>
         </div>
       )}

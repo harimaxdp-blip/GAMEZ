@@ -6,9 +6,9 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 // (upper jaw node named "JawUpper", teeth named Tooth_0..Tooth_N,
 //  optional "Chomp" animation clip) and it replaces the procedural croc.
 // Without the file this quietly does nothing — the game runs as-is.
-export async function loadCroc(engine, url = '/models/crocodile_rigged.glb') {
+export async function loadCroc(engine, url = 'models/crocodile_rigged.glb') {
   const draco = new DRACOLoader();
-  draco.setDecoderPath('/draco/');
+  draco.setDecoderPath('draco/');
 
   try {
     const res = await fetch(url, { cache: 'no-store' });
@@ -18,7 +18,7 @@ export async function loadCroc(engine, url = '/models/crocodile_rigged.glb') {
 
     const loader = new GLTFLoader();
     loader.setDRACOLoader(draco);
-    const gltf = await loader.parseAsync(await res.arrayBuffer(), '/models/');
+    const gltf = await loader.parseAsync(await res.arrayBuffer(), 'models/');
 
     const root = gltf.scene;
     const jaw = root.getObjectByName('JawUpper');

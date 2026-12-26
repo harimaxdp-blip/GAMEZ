@@ -68,11 +68,11 @@ export default function Dino() {
   }, [n, run]);
   const start = (k) => { setN(k); setResult(''); setRun((r) => r + 1); document.activeElement.blur(); };
   return (
-    <>
-      <div><button onClick={() => start(1)}>1 player</button> <button onClick={() => start(2)}>2 players</button></div>
+    <div style={{ width: '100%', height: '100%', minHeight: 'min(78dvh, 640px)', margin: 0, display: 'flex', flexDirection: 'column', gap: 8, userSelect: 'none', WebkitUserSelect: 'none', touchAction: 'manipulation' }}>
+      <div><button type="button" onPointerDown={(e) => { e.preventDefault(); start(1); }}>1 player</button> <button type="button" onPointerDown={(e) => { e.preventDefault(); start(2); }}>2 players</button></div>
       <b>{result}</b>
-      <canvas ref={canvas} className="dino" />
+      <canvas ref={canvas} className="dino" style={{ width: '100%', flex: 1, minHeight: 0, touchAction: 'none', userSelect: 'none', WebkitUserDrag: 'none' }} />
       <small>Tap = jump, swipe down = duck. P1: W/S, P2: arrows.</small>
-    </>
+    </div>
   );
 }

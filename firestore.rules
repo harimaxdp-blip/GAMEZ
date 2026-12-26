@@ -14,28 +14,14 @@ service cloud.firestore {
       allow read, delete: if signed() && request.auth.uid in [resource.data.fromUid, resource.data.toUid];
     }
     match /rooms/{id} { allow read, write: if signed(); }
-    match /crocRooms/{id} {
-      allow read, write: if signed();
-      match /members/{uid} {
-        allow read: if signed();
-        allow write: if signed() && request.auth.uid == uid;
-      }
-    }
+    // WebRTC voice signaling (src/voice/voice.js): peer presence +
+    // offer/answer/ICE docs. Same trust level as /rooms: any signed-in
+    // player who knows the room code. Signals carry only SDP/ICE
+    // candidates, never audio. MUST be published for voice to work.
     match /voiceRooms/{roomId} {
-      match /peers/{uid} {
-        allow read: if signed();
-        allow create, update, delete: if signed() && request.auth.uid == uid;
-      }
-      match /signals/{signalId} {
-        allow create: if signed()
-          && request.resource.data.from == request.auth.uid
-          && request.resource.data.to is string
-          && request.resource.data.to != request.auth.uid
-          && request.resource.data.type in ['offer', 'answer', 'ice'];
-        allow read, delete: if signed()
-          && request.auth.uid in [resource.data.from, resource.data.to];
-        allow update: if false;
-      }
+      allow read: if signed();
+      match /peers/{uid} { allow read, write: if signed(); }
+      match /signals/{id} { allow read, write: if signed(); }
     }
   }
 }

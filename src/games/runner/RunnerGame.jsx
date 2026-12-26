@@ -4,6 +4,7 @@
 // Sounds come from src/game/audio.js (WebAudio synth, no files).
 import { useEffect, useRef, useState } from 'react';
 import { audio } from '../../shared/audio.js';
+import { Home, Play, Pause, Volume2, VolumeX, Coins, Trophy, TrainFront, Keyboard, Smartphone, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, RotateCw, PartyPopper, Flame, Footprints } from 'lucide-react';
 import './RunnerGame.css';
 
 const HIGH_KEY = 'gamez-runner-high';
@@ -16,7 +17,7 @@ const hash = (n) => {
 };
 
 const BUILDING_COLORS = ['#e4572e', '#2a9d8f', '#e9c46a', '#4361ee', '#9b5de5', '#ef476f', '#118ab2', '#f4845f'];
-const NEON = ['GAMEZ', 'RUN!', 'METRO', 'DASH', '★ GO'];
+const NEON = ['GAMEZ', 'RUN!', 'METRO', 'DASH', 'GO!'];
 
 function makeBuildings() {
   const list = [];
@@ -237,7 +238,7 @@ export default function RunnerGame({ user, onHome }) {
             G.coins += 1;
             audio.playClick();
             const s = proj(e.lane, 0);
-            G.floaters.push({ x: s.x, y: s.y - 90, t: 0, text: '+1 🪙' });
+            G.floaters.push({ x: s.x, y: s.y - 90, t: 0, text: '+1 coin' });
             burst(7, '#ffd43b');
             publish();
           }
@@ -484,10 +485,16 @@ export default function RunnerGame({ user, onHome }) {
       ctx.lineWidth = Math.max(1, r * 0.12);
       ctx.stroke();
       ctx.fillStyle = '#e67700';
-      ctx.font = `900 ${r * 1.05}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('★', 0, r * 0.05);
+      // 5-point star drawn as a path (no glyph/emoji in canvas)
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const ang = -Math.PI / 2 + (k * Math.PI) / 5;
+        const rad = k % 2 === 0 ? r * 0.62 : r * 0.27;
+        const px = Math.cos(ang) * rad, py = Math.sin(ang) * rad;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
       ctx.restore();
     };
 
@@ -547,7 +554,7 @@ export default function RunnerGame({ user, onHome }) {
         ctx.font = `900 ${Math.max(8, 30 * s.p)}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText('▼ SLIDE ▼', s.x, top + barH / 2);
+        ctx.fillText('SLIDE', s.x, top + barH / 2);
       }
       if (e.type === 'train') {
         const back = proj(e.lane, e.z + e.len);
@@ -865,7 +872,7 @@ export default function RunnerGame({ user, onHome }) {
   };
   const press = (fn) => (e) => { e.currentTarget.blur(); fn(); };
   const score = Math.floor(hud.dist * hud.mult) + hud.coins * 25;
-  const speedLabel = hud.dist < 400 ? 'NORMAL' : hud.dist < 1100 ? 'FAST' : hud.dist < 2200 ? 'VERY FAST' : 'TURBO 🔥';
+  const speedLabel = hud.dist < 400 ? 'NORMAL' : hud.dist < 1100 ? 'FAST' : hud.dist < 2200 ? 'VERY FAST' : 'TURBO';
 
   return (
     <div className="runner-app" ref={hostRef}>
@@ -873,18 +880,18 @@ export default function RunnerGame({ user, onHome }) {
 
       <div className="runner-hud">
         <div className="runner-left">
-          <button type="button" aria-label="Home" onClick={press(() => onHome?.())}>⌂</button>
+          <button type="button" aria-label="Home" onClick={press(() => onHome?.())}><Home size={19} /></button>
           {(phase === 'playing' || phase === 'paused') && (
             <button
               type="button"
               aria-label={phase === 'paused' ? 'Resume' : 'Pause'}
               onClick={press(() => (phase === 'paused' ? apiRef.current?.resume() : apiRef.current?.pause()))}
             >
-              {phase === 'paused' ? '▶' : '❚❚'}
+              {phase === 'paused' ? <Play size={19} fill="currentColor" /> : <Pause size={19} fill="currentColor" />}
             </button>
           )}
           <button type="button" aria-label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute}>
-            {muted ? '🔇' : '🔊'}
+            {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
           </button>
         </div>
 
@@ -894,58 +901,58 @@ export default function RunnerGame({ user, onHome }) {
         </div>
 
         <div className="runner-right">
-          <div className="runner-coins">🪙 {hud.coins}</div>
+          <div className="runner-coins"><Coins size={18} /> {hud.coins}</div>
           <div className="runner-high">HIGH SCORE<strong>{hud.high.toLocaleString()} m</strong></div>
         </div>
       </div>
 
       <div className="runner-meta">
-        {user?.displayName && <span>🏃 {user.displayName}</span>}
+        {user?.displayName && <span><Footprints size={15} /> {user.displayName}</span>}
         <span>CONTROLS: WASD / ARROWS · SWIPE</span>
-        <span>SPEED: {speedLabel}</span>
+        <span>SPEED: {speedLabel}{speedLabel === 'TURBO' && <> <Flame size={14} /></>}</span>
       </div>
 
       {phase === 'playing' && (
         <div className="runner-touch" aria-hidden="true">
-          <button type="button" onPointerDown={(e) => { e.preventDefault(); apiRef.current?.act('left'); }}>◀</button>
-          <button type="button" onPointerDown={(e) => { e.preventDefault(); apiRef.current?.act('up'); }}>▲</button>
-          <button type="button" onPointerDown={(e) => { e.preventDefault(); apiRef.current?.act('down'); }}>▼</button>
-          <button type="button" onPointerDown={(e) => { e.preventDefault(); apiRef.current?.act('right'); }}>▶</button>
+          <button type="button" onPointerDown={(e) => { e.preventDefault(); apiRef.current?.act('left'); }}><ChevronLeft size={30} /></button>
+          <button type="button" onPointerDown={(e) => { e.preventDefault(); apiRef.current?.act('up'); }}><ChevronUp size={30} /></button>
+          <button type="button" onPointerDown={(e) => { e.preventDefault(); apiRef.current?.act('down'); }}><ChevronDown size={30} /></button>
+          <button type="button" onPointerDown={(e) => { e.preventDefault(); apiRef.current?.act('right'); }}><ChevronRight size={30} /></button>
         </div>
       )}
 
       {phase === 'menu' && (
         <div className="runner-panel">
-          <h2>🚇 Metro Dash</h2>
+          <h2><TrainFront size={28} /> Metro Dash</h2>
           <p>Dodge the trains, jump barriers, slide under signs and grab every coin!</p>
-          {hud.high > 0 && <p className="runner-best">🏆 Best: {hud.high.toLocaleString()} m</p>}
-          <button type="button" className="runner-go" onClick={press(() => apiRef.current?.start())}>▶ RUN!</button>
-          <small>⌨️ WASD / Arrow keys &nbsp;·&nbsp; 📱 Swipe or tap sides &nbsp;·&nbsp; ▲ jump &nbsp;▼ slide</small>
+          {hud.high > 0 && <p className="runner-best"><Trophy size={17} /> Best: {hud.high.toLocaleString()} m</p>}
+          <button type="button" className="runner-go" onClick={press(() => apiRef.current?.start())}><Play size={19} fill="currentColor" /> RUN!</button>
+          <small><Keyboard size={15} /> WASD / Arrow keys &nbsp;·&nbsp; <Smartphone size={15} /> Swipe or tap sides &nbsp;·&nbsp; <ChevronUp size={15} /> jump &nbsp;<ChevronDown size={15} /> slide</small>
         </div>
       )}
 
       {phase === 'paused' && (
         <div className="runner-panel">
-          <h2>⏸ Paused</h2>
-          <p>{hud.dist.toLocaleString()} m · 🪙 {hud.coins}</p>
-          <button type="button" className="runner-go" onClick={press(() => apiRef.current?.resume())}>▶ Resume</button>
-          <button type="button" onClick={press(() => apiRef.current?.start())}>↻ Restart</button>
-          <button type="button" onClick={press(() => onHome?.())}>⌂ Home</button>
+          <h2><Pause size={24} fill="currentColor" /> Paused</h2>
+          <p>{hud.dist.toLocaleString()} m · <Coins size={16} /> {hud.coins}</p>
+          <button type="button" className="runner-go" onClick={press(() => apiRef.current?.resume())}><Play size={17} fill="currentColor" /> Resume</button>
+          <button type="button" onClick={press(() => apiRef.current?.start())}><RotateCw size={16} /> Restart</button>
+          <button type="button" onClick={press(() => onHome?.())}><Home size={16} /> Home</button>
         </div>
       )}
 
       {phase === 'over' && (
         <div className="runner-panel">
-          <h2>💥 Crash!</h2>
-          {hud.newHigh && <p className="runner-best">🎉 NEW HIGH SCORE!</p>}
+          <h2>Crash!</h2>
+          {hud.newHigh && <p className="runner-best"><PartyPopper size={17} /> NEW HIGH SCORE!</p>}
           <div className="runner-stats">
             <span>Distance<strong>{hud.dist.toLocaleString()} m</strong></span>
-            <span>Coins<strong>🪙 {hud.coins}</strong></span>
+            <span>Coins<strong><Coins size={16} /> {hud.coins}</strong></span>
             <span>Score<strong>{score.toLocaleString()}</strong></span>
             <span>Best<strong>{hud.high.toLocaleString()} m</strong></span>
           </div>
-          <button type="button" className="runner-go" onClick={press(() => apiRef.current?.start())}>↻ Run Again</button>
-          <button type="button" onClick={press(() => onHome?.())}>⌂ Home</button>
+          <button type="button" className="runner-go" onClick={press(() => apiRef.current?.start())}><RotateCw size={16} /> Run Again</button>
+          <button type="button" onClick={press(() => onHome?.())}><Home size={16} /> Home</button>
         </div>
       )}
     </div>

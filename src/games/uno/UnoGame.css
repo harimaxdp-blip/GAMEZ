@@ -43,7 +43,7 @@
 .uno-discard .uno-card{position:absolute;inset:0}
 .uno-discard .under.u0{transform:rotate(-13deg) translate(-12px,4px);opacity:.85}
 .uno-discard .under.u1{transform:rotate(10deg) translate(12px,2px);opacity:.9}
-.uno-discard .pop{animation:uno-pop .38s cubic-bezier(.2,1.6,.4,1)}
+.uno-discard .uno-pop-in{animation:uno-pop .38s cubic-bezier(.2,1.6,.4,1)}
 @keyframes uno-pop{from{transform:scale(.4) rotate(-16deg) translateY(-46px);opacity:0}}
 .uno-drawpile{background:none;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;color:#fde68a;font-weight:900;letter-spacing:1px;font-size:12px}
 .uno-draw-face{width:88px;height:128px;border-radius:12px;background:linear-gradient(150deg,#27272a,#000);border:3px solid #fbbf24;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fb7185;font-size:40px;box-shadow:6px 6px 0 rgba(255,255,255,.25),10px 10px 0 rgba(255,255,255,.12),0 14px 28px rgba(0,0,0,.55);transition:transform .15s}
@@ -115,3 +115,17 @@
  .uno-hand{min-height:126px;justify-content:flex-start;padding-left:14px;padding-right:14px}
  .uno-center{top:45%}
 }
+/* icons + fullscreen + zero-delay input */
+.uno-root{position:fixed;inset:0;width:100vw;height:100dvh;margin:0;box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.uno-root button{touch-action:manipulation}
+.uno-root img{-webkit-user-drag:none;user-drag:none}
+.uno-root svg{flex:none;vertical-align:-.15em}
+.uno-title,.uno-pill,.uno-home,.uno-icon,.uno-dir,.uno-you,.uno-opp-tag,.uno-catch,.uno-again,.uno-pass{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.uno-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.uno-card-btn{touch-action:manipulation}
+.uno-back{display:inline-grid;place-items:center}
+.uno-draw-face{display:flex;flex-direction:column;align-items:center;gap:2px}
+.uno-trophy{display:grid;place-items:center}
+.uno-scores span{display:inline-flex;align-items:center;gap:6px}
+
+@media (max-width:640px){.uno-pill{display:none}.uno-pill.gold{display:inline-flex;max-width:104px;overflow:hidden;white-space:nowrap}.uno-opp{width:84px}.uno-backs{transform:scale(.85)}}
